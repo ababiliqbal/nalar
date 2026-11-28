@@ -8,6 +8,7 @@ import {
   MissionWorkspaceShell,
   type WorkspaceTab,
 } from '@/components/workspace/MissionWorkspaceShell';
+import { PyodidePrefetcher } from '@/components/workspace/PyodidePrefetcher';
 import { RightMentorPanel } from '@/components/workspace/RightMentorPanel';
 import { useAutoHint } from '@/components/workspace/useAutoHint';
 import { useDraftAutoSave } from '@/components/workspace/useDraftAutoSave';
@@ -428,16 +429,19 @@ export function MissionWorkspaceCoordinator({
   );
 
   return (
-    <MissionWorkspaceShell
-      payload={payload}
-      progress={effectiveProgress}
-      currentLevel={currentLevel}
-      notice={notice}
-      hasUnreadMentor={hasUnreadMentor}
-      activeTab={activeTab}
-      onTabChange={handleTabChange}
-      leftPanel={leftPanel}
-      rightPanel={rightPanel}
-    />
+    <>
+      <PyodidePrefetcher stage={payload.stage} />
+      <MissionWorkspaceShell
+        payload={payload}
+        progress={effectiveProgress}
+        currentLevel={currentLevel}
+        notice={notice}
+        hasUnreadMentor={hasUnreadMentor}
+        activeTab={activeTab}
+        onTabChange={handleTabChange}
+        leftPanel={leftPanel}
+        rightPanel={rightPanel}
+      />
+    </>
   );
 }
