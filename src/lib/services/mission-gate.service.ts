@@ -641,35 +641,43 @@ export async function getStudentGateProfile(studentId: string): Promise<{
   };
 }
 
+export interface StageDraftRecord {
+  contentText: string;
+  updatedAt: string | null;
+}
+
 /**
- * Memuat draf teks/kode tersimpan siswa dari `public.stage_drafts`.
- * Mengembalikan string kosong `''` jika belum ada draf tersimpan.
+ * Memuat draf teks/kode tersimpan siswa beserta timestamp pembaruan dari `public.stage_drafts`.
+ * Mengembalikan `{ contentText: '', updatedAt: null }` jika belum ada draf tersimpan.
  */
 export async function getStageDraft(
   studentId: string,
   missionId: number,
   stage: MissionStage
-): Promise<string> {
+): Promise<StageDraftRecord> {
   if (!isMissionId(missionId) || !isMissionStage(stage)) {
-    return '';
+    return { contentText: '', updatedAt: null };
   }
 
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
     .from('stage_drafts')
-    .select('content_text')
+    .select('content_text, updated_at')
     .eq('student_id', studentId)
     .eq('mission_id', missionId)
     .eq('stage', stage)
-    .maybeSingle<{ content_text: string }>();
+    .maybeSingle<{ content_text: string; updated_at: string }>();
 
   if (error) {
     console.warn(
       `[mission-gate] Gagal memuat draf tahap ${stage}:`,
       error.message
     );
-    return '';
+    return { contentText: '', updatedAt: null };
   }
 
-  return data?.content_text ?? '';
+  return {
+    contentText: data?.content_text ?? '',
+    updatedAt: data?.updated_at ?? null,
+  };
 }

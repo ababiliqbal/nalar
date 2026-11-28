@@ -107,9 +107,16 @@ export const evaluateStageRequestSchema = z.object({
     .max(4000, 'Jawaban maksimal 4000 karakter'),
 });
 
+export const stageDraftUpdateSchema = z.object({
+  contentText: z
+    .string({ error: 'Konten draf harus berupa teks' })
+    .max(10000, 'Draf maksimal 10.000 karakter'),
+});
+
 export type AiHintRequestInput = z.infer<typeof aiHintRequestSchema>;
 export type AiChatRequestInput = z.infer<typeof aiChatRequestSchema>;
 export type EvaluateStageRequestInput = z.infer<
   typeof evaluateStageRequestSchema
 >;
+export type StageDraftUpdateInput = z.infer<typeof stageDraftUpdateSchema>;
 
