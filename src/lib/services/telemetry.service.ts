@@ -2,6 +2,7 @@ import 'server-only';
 
 import type { ChatHistoryMessage } from '@/lib/ai/prompt-builder';
 import { getSupabaseAdmin } from '@/lib/db/supabase-admin';
+import type { InteractionLogInput } from '@/lib/missions/mentor-timeline';
 import type {
   MissionStage,
   RubricEvaluationResult,
@@ -191,6 +192,55 @@ export async function getRecentStageChatHistory(
   } catch (err: unknown) {
     const safeMessage = err instanceof Error ? err.message : 'Unknown error';
     console.error('[telemetry] failed to load stage chat history', safeMessage);
+    return [];
+  }
+}
+
+/**
+ * Mengambil log interaksi tahap aktif (`chat`, `evaluate`, `coding_feedback`)
+ * dalam urutan kronologis lama -> baru khusus untuk hidrasi timeline UI Panel Kanan.
+ * Sengaja tidak memilih kolom internal (`student_id`, `key_alias`, `model_used`).
+ */
+export async function getStageInteractionLogsForTimeline(
+  studentId: string,
+  missionId: number,
+  stage: MissionStage,
+  limit = 20
+): Promise<InteractionLogInput[]> {
+  try {
+    const safeLimit = Math.max(1, Math.min(limit, 50));
+    const supabase = getSupabaseAdmin();
+
+    const { data, error } = await supabase
+      .from('ai_interaction_logs')
+      .select(
+        'id, interaction_type, input_text, response_text, structured_result_json, created_at'
+      )
+      .eq('student_id', studentId)
+      .eq('mission_id', missionId)
+      .eq('stage', stage)
+      .in('interaction_type', ['chat', 'evaluate', 'coding_feedback'])
+      .order('created_at', { ascending: false })
+      .limit(safeLimit)
+      .returns<InteractionLogInput[]>();
+
+    if (error || !data) {
+      if (error) {
+        console.error(
+          '[telemetry] failed to load timeline interaction logs',
+          error.message
+        );
+      }
+      return [];
+    }
+
+    return [...data].reverse();
+  } catch (err: unknown) {
+    const safeMessage = err instanceof Error ? err.message : 'Unknown error';
+    console.error(
+      '[telemetry] failed to load timeline interaction logs',
+      safeMessage
+    );
     return [];
   }
 }

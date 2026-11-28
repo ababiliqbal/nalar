@@ -43,8 +43,8 @@ const DEFAULT_TIMEOUT_BY_TIER: Record<GeminiModelTier, number> = {
   mentor: 18_000,
 };
 const DEFAULT_MODEL_BY_TIER: Record<GeminiModelTier, string> = {
-  hint: 'gemini-2.5-flash-lite',
-  mentor: 'gemini-2.5-flash',
+  hint: 'gemini-3.5-flash-lite',
+  mentor: 'gemini-3.5-flash-lite',
 };
 
 export class GeminiPoolConfigError extends Error {

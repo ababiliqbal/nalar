@@ -102,7 +102,7 @@ nalar/
 | **M-02** | `Auth & Session Service`     | Identifikasi unik `NISN + Sekolah`, verifikasi PIN `scrypt`, penandatanganan cookie sesi `HttpOnly`.                                           | FR-01, NFR-Sec  |
 | **M-03** | `Pretest Engine`             | Penyajian soal tanpa kunci, penilaian server-side, pencatatan durasi, dan pemetaan level awal.                                                 | FR-02           |
 | **M-04** | `Mission Gatekeeper`         | Otorisasi akses misi & tahap berurutan, manajemen draf, dan pencatatan kelulusan.                                                              | FR-03, FR-04    |
-| **M-05** | `AI Orchestrator & Key Pool` | _Model routing_ (Flash-Lite vs Flash), _key rotation_ + _circuit breaker_, _prompt builder_ bebas PII, evaluator JSON, dan _static fallback_.  | FR-05, NFR-Rel  |
+| **M-05** | `AI Orchestrator & Key Pool` | _Model routing_ (Flash-Lite), _key rotation_ + _circuit breaker_, _prompt builder_ bebas PII, evaluator JSON, dan _static fallback_.           | FR-05, NFR-Rel  |
 | **M-06** | `Pyodide Sandbox Worker`     | _Lazy prefetch_ WASM di Tahap 3, eksekusi Python terisolasi di browser, _watchdog_ anti-_infinite loop_, dan _unit test runner_ deterministik. | FR-06, NFR-Perf |
 | **M-07** | `Scaffolding & Telemetry`    | Evaluasi metrik pasca-misi untuk adaptasi level dinamis (_fading scaffolding_) dan penyimpanan log riset.                                      | FR-07, FR-08    |
 
@@ -151,7 +151,7 @@ flowchart TB
     subgraph External["Layanan Eksternal (Server-to-Server HTTPS)"]
         Supabase[("Supabase PostgreSQL\n(students, progress, drafts,\nlogs, api_key_health)")]
         GeminiLite["Google Gemini API\n(Flash-Lite: Auto-Hint)"]
-        GeminiFlash["Google Gemini API\n(Flash: Mentor & JSON Evaluator)"]
+        GeminiFlash["Google Gemini API\n(Flash-Lite: Mentor & JSON Evaluator)"]
     end
 
     UI <-->|"HTTPS JSON / SSE Streaming"| Routes
@@ -556,7 +556,7 @@ Seluruh endpoint menggunakan format JSON UTF-8 dan memvalidasi payload menggunak
 1. **Google Gemini API (`@google/genai`):**
    - **Model Routing:**
      - Tier `hint`: `process.env.GEMINI_MODEL_HINT` (default: `gemini-3.5-flash-lite`) — _temperature_ `0.3`, `maxOutputTokens: 120`.
-     - Tier `mentor`: `process.env.GEMINI_MODEL_MENTOR` (default: `gemini-3.5-flash`) — _temperature_ `0.2` untuk evaluator JSON, `0.4` untuk chat Sokratis.
+     - Tier `mentor`: `process.env.GEMINI_MODEL_MENTOR` (default: `gemini-3.5-lite`) — _temperature_ `0.2` untuk evaluator JSON, `0.4` untuk chat Sokratis.
    - **Structured Output Evaluator (Tahap 1–3):** Menggunakan parameter `responseMimeType: "application/json"` disertai `responseSchema` ketat yang memetakan 4 field `RubricEvaluationResult`.
    - **Kontrak Keamanan Prompt:** Payload ke Gemini **hanya** menyertakan `{ missionContext, stageRubric, scaffoldingLevel, sanitizedInput }` tanpa satupun atribut PII siswa. Input siswa dibungkus tag `<student_answer>...</student_answer>`.
 2. **Supabase PostgreSQL:** Koneksi HTTPS via `@supabase/supabase-js` (server-side only).
@@ -710,18 +710,18 @@ ALGORITMA AdaptScaffoldingLevel(currentRank ∈ {1, 2, 3}, failedEvals, hints, c
 
 ### 5.1 Lingkungan Eksekusi & Perangkat Lunak (Software Platform)
 
-| Lapisan                  | Teknologi & Versi Target                                               | Peran dalam Sistem                                                              |
-| ------------------------ | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| **Runtime & Bahasa**     | **Node.js 22 LTS** & **TypeScript 5.x** (`strict: true`)               | Bahasa tunggal ujung-ke-ujung (frontend & backend).                             |
-| **Web Framework**        | **Next.js 15 (App Router)** + **React 19**                             | _Full-stack monolith_: SSR/Server Components, Route Handlers, SSE Streaming.    |
-| **Styling & UI**         | **Tailwind CSS 3.4+** & **`lucide-react`**                             | Implementasi _Design Tokens_ Nalar (`#F8FAFC`, `#0F766E`, `#1E293B`, dll.).     |
-| **Editor Kode**          | **CodeMirror 6** (`@codemirror/view`, `@codemirror/lang-python`)       | Editor Python ringan untuk komputer lab 4 GB RAM & perangkat mobile.            |
-| **Python Runtime**       | **Pyodide 0.26+** (WebAssembly via Web Worker)                         | Eksekutor CPython client-side terisolasi + _automated test runner_.             |
-| **Basis Data**           | **Supabase (PostgreSQL 15+)** & `@supabase/supabase-js`                | Penyimpanan profil, progres misi, draf, telemetri riset, dan _circuit breaker_. |
-| **Layanan AI**           | **Google Gemini API** (`@google/genai`)                                | Inferensi _Flash-Lite_ (Hint) & _Flash_ (Mentor/Evaluator JSON) via Key Pool.   |
-| **Validasi & Auth**      | **Zod 3.x**, **`jose`**, **`node:crypto` (`scrypt`)**                  | Validasi kontrak API, cookie JWT `HttpOnly`, dan _salted hashing_ PIN.          |
-| **Deployment Host**      | **Vercel** (Serverless Functions — Region `sin1` Singapura)            | Hosting monolith berlatensi rendah ke Indonesia (Semarang/Jawa).                |
-| **CASE & Testing Tools** | **ESLint**, **Prettier**, **Vitest**, **Playwright**, **Supabase CLI** | _Static analysis_, _unit testing_ algoritma, E2E testing, dan migrasi SQL.      |
+| Lapisan                  | Teknologi & Versi Target                                               | Peran dalam Sistem                                                                 |
+| ------------------------ | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| **Runtime & Bahasa**     | **Node.js 22 LTS** & **TypeScript 5.x** (`strict: true`)               | Bahasa tunggal ujung-ke-ujung (frontend & backend).                                |
+| **Web Framework**        | **Next.js 15 (App Router)** + **React 19**                             | _Full-stack monolith_: SSR/Server Components, Route Handlers, SSE Streaming.       |
+| **Styling & UI**         | **Tailwind CSS 3.4+** & **`lucide-react`**                             | Implementasi _Design Tokens_ Nalar (`#F8FAFC`, `#0F766E`, `#1E293B`, dll.).        |
+| **Editor Kode**          | **CodeMirror 6** (`@codemirror/view`, `@codemirror/lang-python`)       | Editor Python ringan untuk komputer lab 4 GB RAM & perangkat mobile.               |
+| **Python Runtime**       | **Pyodide 0.26+** (WebAssembly via Web Worker)                         | Eksekutor CPython client-side terisolasi + _automated test runner_.                |
+| **Basis Data**           | **Supabase (PostgreSQL 15+)** & `@supabase/supabase-js`                | Penyimpanan profil, progres misi, draf, telemetri riset, dan _circuit breaker_.    |
+| **Layanan AI**           | **Google Gemini API** (`@google/genai`)                                | Inferensi _Flash-Lite_ (Hint) & _Flash-Lite_ (Mentor/Evaluator JSON) via Key Pool. |
+| **Validasi & Auth**      | **Zod 3.x**, **`jose`**, **`node:crypto` (`scrypt`)**                  | Validasi kontrak API, cookie JWT `HttpOnly`, dan _salted hashing_ PIN.             |
+| **Deployment Host**      | **Vercel** (Serverless Functions — Region `sin1` Singapura)            | Hosting monolith berlatensi rendah ke Indonesia (Semarang/Jawa).                   |
+| **CASE & Testing Tools** | **ESLint**, **Prettier**, **Vitest**, **Playwright**, **Supabase CLI** | _Static analysis_, _unit testing_ algoritma, E2E testing, dan migrasi SQL.         |
 
 ### 5.2 Registri Variabel Lingkungan (Environment Variables)
 
@@ -732,7 +732,7 @@ ALGORITMA AdaptScaffoldingLevel(currentRank ∈ {1, 2, 3}, failedEvals, hints, c
 | `SESSION_SECRET`            | Server-only | Ya       | Kunci rahasia 32-byte (hex/base64) untuk penandatanganan JWT sesi.               |
 | `GEMINI_API_KEYS`           | Server-only | Ya       | Daftar API key Gemini dipisahkan koma: `AIzaKey1,AIzaKey2,AIzaKey3`.             |
 | `GEMINI_MODEL_HINT`         | Server-only | Opsional | Default: `gemini-3.5-flash-lite`.                                                |
-| `GEMINI_MODEL_MENTOR`       | Server-only | Opsional | Default: `gemini-3.5-flash`.                                                     |
+| `GEMINI_MODEL_MENTOR`       | Server-only | Opsional | Default: `gemini-3.5-flash-lite`.                                                |
 | `NEXT_PUBLIC_PYODIDE_CDN`   | Client-safe | Opsional | URL CDN Pyodide WASM (default jsDelivr versi terkunci `v0.26.4`).                |
 
 ---

@@ -1,18 +1,26 @@
 'use client';
 
-import { useState } from 'react';
-import { Bot, MessageSquare, Sparkles } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 
 import { LeftWorkspacePanel } from '@/components/workspace/LeftWorkspacePanel';
-import { MissionWorkspaceShell } from '@/components/workspace/MissionWorkspaceShell';
+import {
+  MissionWorkspaceShell,
+  type WorkspaceTab,
+} from '@/components/workspace/MissionWorkspaceShell';
+import { RightMentorPanel } from '@/components/workspace/RightMentorPanel';
 import { useAutoHint } from '@/components/workspace/useAutoHint';
 import { useDraftAutoSave } from '@/components/workspace/useDraftAutoSave';
-import {
-  STAGE_META,
-  type PublicMissionStagePayload,
-  type StagePassFlags,
+import { createSseBufferParser } from '@/lib/ai/sse-parser';
+import type { MentorTimelineItem } from '@/lib/missions/mentor-timeline';
+import type {
+  PublicMissionStagePayload,
+  StagePassFlags,
 } from '@/lib/missions/workspace-helpers';
-import type { ScaffoldingLevelCode } from '@/lib/types/domain';
+import type {
+  RubricEvaluationResult,
+  ScaffoldingLevelCode,
+} from '@/lib/types/domain';
 
 export interface MissionWorkspaceCoordinatorProps {
   studentId: string;
@@ -21,22 +29,75 @@ export interface MissionWorkspaceCoordinatorProps {
   currentLevel: ScaffoldingLevelCode;
   initialDraft: string;
   initialDraftUpdatedAt: string | null;
-  recentHistoryCount: number;
+  initialTimeline: MentorTimelineItem[];
+  initialIsStagePassed: boolean;
+  initialNextStageUrl: string | null;
   notice?: string;
+}
+
+interface EvaluateApiResponse extends RubricEvaluationResult {
+  nextStageUrl?: string;
+  error?: string;
+}
+
+interface ErrorApiResponse {
+  error?: string;
+}
+
+function makeClientItemId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
 export function MissionWorkspaceCoordinator({
   studentId,
   payload,
-  progress,
+  progress: initialProgress,
   currentLevel,
   initialDraft,
   initialDraftUpdatedAt,
-  recentHistoryCount,
+  initialTimeline,
+  initialIsStagePassed,
+  initialNextStageUrl,
   notice,
 }: MissionWorkspaceCoordinatorProps) {
+  const router = useRouter();
+
+  const [timeline, setTimeline] =
+    useState<MentorTimelineItem[]>(initialTimeline);
+  const [chatInput, setChatInput] = useState('');
   const [isEvaluating, setIsEvaluating] = useState(false);
-  const [actionNote, setActionNote] = useState<string | null>(null);
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [mentorError, setMentorError] = useState<string | null>(null);
+  const [isStagePassed, setIsStagePassed] = useState(initialIsStagePassed);
+  const [nextStageUrl, setNextStageUrl] = useState<string | null>(
+    initialNextStageUrl
+  );
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('work');
+  const [hasUnreadMentor, setHasUnreadMentor] = useState(false);
+
+  const effectiveProgress: StagePassFlags = isStagePassed
+    ? {
+        ...initialProgress,
+        [`${payload.stage}_passed`]: true,
+      }
+    : initialProgress;
+
+  const activeTabRef = useRef<WorkspaceTab>('work');
+  const chatAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+
+  // Cleanup stream chat saat unmount atau ganti tahap
+  useEffect(() => {
+    return () => {
+      if (chatAbortRef.current) {
+        chatAbortRef.current.abort();
+        chatAbortRef.current = null;
+      }
+    };
+  }, []);
 
   const { text, setText, syncStatus, syncNow } = useDraftAutoSave({
     studentId,
@@ -46,45 +107,286 @@ export function MissionWorkspaceCoordinator({
     initialServerUpdatedAt: initialDraftUpdatedAt,
   });
 
-  const { hint, source: hintSource, status: hintStatus } = useAutoHint({
+  const {
+    hint,
+    source: hintSource,
+    status: hintStatus,
+  } = useAutoHint({
     missionId: payload.missionId,
     stage: payload.stage,
     text,
     enabled: payload.stage !== 'coding',
   });
 
+  function handleTabChange(nextTab: WorkspaceTab) {
+    setActiveTab(nextTab);
+    if (nextTab === 'mentor') {
+      setHasUnreadMentor(false);
+    }
+  }
+
   async function handleCheckAnswer() {
-    if (isEvaluating || payload.stage === 'coding' || text.trim().length === 0) {
+    const trimmedAnswer = text.trim();
+    if (
+      payload.stage === 'coding' ||
+      trimmedAnswer.length < 5 ||
+      isEvaluating ||
+      isStreaming
+    ) {
       return;
     }
 
     setIsEvaluating(true);
-    setActionNote('Menyimpan draf terbaru ke server...');
+    setMentorError(null);
+    setActiveTab('mentor');
+    setHasUnreadMentor(false);
 
     try {
-      const synced = await syncNow();
-      setActionNote(
-        synced
-          ? 'Draf tersimpan ke Supabase. Panel Kanan Evaluator AI Mentor akan disambungkan pada Sub-Task 3B.3.'
-          : 'Draf tetap aman di penyimpanan lokal. Panel Kanan Evaluator AI Mentor akan disambungkan pada Sub-Task 3B.3.'
+      await syncNow();
+
+      const response = await fetch(
+        `/api/missions/${payload.missionId}/${payload.stage}/evaluate`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ answerText: trimmedAnswer }),
+        }
+      );
+
+      const data = (await response.json()) as Partial<EvaluateApiResponse>;
+
+      if (!response.ok) {
+        setMentorError(
+          data.error ??
+            'AI Mentor sedang antre sebentar, coba kirim ulang dalam 15 detik.'
+        );
+        return;
+      }
+
+      if (
+        Array.isArray(data.criteria_met) &&
+        Array.isArray(data.missing_points) &&
+        typeof data.feedback_message === 'string' &&
+        typeof data.is_passed === 'boolean'
+      ) {
+        const evaluationResult: RubricEvaluationResult = {
+          criteria_met: data.criteria_met,
+          missing_points: data.missing_points,
+          feedback_message: data.feedback_message,
+          is_passed: data.is_passed,
+        };
+
+        setTimeline((prev) => [
+          ...prev,
+          {
+            id: makeClientItemId('eval'),
+            kind: 'evaluation',
+            evaluation: evaluationResult,
+            createdAt: new Date().toISOString(),
+          },
+        ]);
+
+        if (activeTabRef.current !== 'mentor') {
+          setHasUnreadMentor(true);
+        }
+
+        if (evaluationResult.is_passed) {
+          setIsStagePassed(true);
+          if (typeof data.nextStageUrl === 'string') {
+            setNextStageUrl(data.nextStageUrl);
+          }
+
+          router.refresh();
+        }
+      } else {
+        setMentorError(
+          'Respons evaluasi dari server tidak lengkap. Silakan coba lagi.'
+        );
+      }
+    } catch {
+      setMentorError(
+        'Koneksi ke server terputus saat mengevaluasi jawaban. Drafmu tetap aman, silakan coba lagi.'
       );
     } finally {
       setIsEvaluating(false);
     }
   }
 
-  const stageMeta = STAGE_META[payload.stage];
+  async function handleSendChat() {
+    const trimmedMessage = chatInput.trim();
+    if (trimmedMessage.length === 0 || isStreaming || isEvaluating) {
+      return;
+    }
+
+    const userItemId = makeClientItemId('user');
+    const assistantItemId = makeClientItemId('assistant');
+    const nowIso = new Date().toISOString();
+
+    setMentorError(null);
+    setChatInput('');
+    setIsStreaming(true);
+
+    setTimeline((prev) => [
+      ...prev,
+      {
+        id: userItemId,
+        kind: 'user',
+        text: trimmedMessage,
+        createdAt: nowIso,
+      },
+      {
+        id: assistantItemId,
+        kind: 'assistant',
+        text: '',
+        isStreaming: true,
+        createdAt: nowIso,
+      },
+    ]);
+
+    const controller = new AbortController();
+    chatAbortRef.current = controller;
+
+    try {
+      const response = await fetch('/api/ai/chat', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          missionId: payload.missionId,
+          stage: payload.stage,
+          message: trimmedMessage,
+          currentDraft: text,
+        }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok || !response.body) {
+        let errorText =
+          'AI Mentor sedang antre sebentar, coba kirim ulang dalam 15 detik.';
+        try {
+          const errJson = (await response.json()) as ErrorApiResponse;
+          if (typeof errJson.error === 'string' && errJson.error.length > 0) {
+            errorText = errJson.error;
+          }
+        } catch {
+          // Gunakan pesan ramah default
+        }
+
+        // Hapus bubble optimistic kosong & kembalikan teks siswa agar tidak hilang
+        setTimeline((prev) =>
+          prev.filter(
+            (item) => item.id !== userItemId && item.id !== assistantItemId
+          )
+        );
+        setChatInput(trimmedMessage);
+        setMentorError(errorText);
+        return;
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      const parser = createSseBufferParser();
+
+      const applyEvents = (events: ReturnType<typeof parser.push>) => {
+        for (const event of events) {
+          if (event.type === 'delta') {
+            setTimeline((prev) =>
+              prev.map((item) =>
+                item.id === assistantItemId && item.kind === 'assistant'
+                  ? { ...item, text: item.text + event.text }
+                  : item
+              )
+            );
+          } else if (event.type === 'error') {
+            setMentorError(event.message);
+          } else if (event.type === 'done') {
+            setTimeline((prev) =>
+              prev.map((item) =>
+                item.id === assistantItemId && item.kind === 'assistant'
+                  ? { ...item, isStreaming: false }
+                  : item
+              )
+            );
+          }
+        }
+      };
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) {
+          break;
+        }
+        const chunkText = decoder.decode(value, { stream: true });
+        applyEvents(parser.push(chunkText));
+      }
+
+      const remainingDecoded = decoder.decode();
+      if (remainingDecoded.length > 0) {
+        applyEvents(parser.push(remainingDecoded));
+      }
+      applyEvents(parser.flush());
+
+      setTimeline((prev) =>
+        prev
+          .map((item) =>
+            item.id === assistantItemId && item.kind === 'assistant'
+              ? { ...item, isStreaming: false }
+              : item
+          )
+          .filter(
+            (item) =>
+              !(
+                item.id === assistantItemId &&
+                item.kind === 'assistant' &&
+                item.text.trim().length === 0
+              )
+          )
+      );
+
+      if (activeTabRef.current !== 'mentor') {
+        setHasUnreadMentor(true);
+      }
+    } catch (error: unknown) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        return;
+      }
+
+      setTimeline((prev) =>
+        prev
+          .map((item) =>
+            item.id === assistantItemId && item.kind === 'assistant'
+              ? { ...item, isStreaming: false }
+              : item
+          )
+          .filter(
+            (item) =>
+              !(
+                item.id === assistantItemId &&
+                item.kind === 'assistant' &&
+                item.text.trim().length === 0
+              )
+          )
+      );
+      setChatInput(trimmedMessage);
+      setMentorError(
+        'Koneksi ke AI Mentor terputus. Pesanmu tetap tersimpan di kotak ketik, silakan kirim ulang.'
+      );
+    } finally {
+      if (chatAbortRef.current === controller) {
+        chatAbortRef.current = null;
+      }
+      setIsStreaming(false);
+    }
+  }
 
   const leftPanel = (
     <LeftWorkspacePanel
       payload={payload}
       text={text}
-      onChangeText={(nextValue) => {
-        setText(nextValue);
-        if (actionNote) {
-          setActionNote(null);
-        }
-      }}
+      onChangeText={setText}
       onBlurInput={() => {
         void syncNow();
       }}
@@ -96,72 +398,44 @@ export function MissionWorkspaceCoordinator({
       hintSource={hintSource}
       hintStatus={hintStatus}
       isEvaluating={isEvaluating}
-      actionNote={actionNote}
+      isBusy={isStreaming}
+      actionNote={
+        payload.stage !== 'coding' && text.trim().length > 0 && text.trim().length < 5
+          ? 'Tulis minimal 5 karakter sebelum menekan Cek Jawaban.'
+          : null
+      }
     />
   );
 
   const rightPanel = (
-    <div className="flex flex-1 flex-col overflow-hidden bg-white">
-      <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[#E2E8F0] px-4 sm:px-5">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#0F766E]/20 bg-[#F0FDFA] text-[#0F766E]">
-            <Bot className="h-4 w-4" strokeWidth={2} />
-          </div>
-          <span className="text-sm font-bold text-[#0F172A]">
-            AI Chat Mentor
-          </span>
-        </div>
-
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#16A34A]/30 bg-[#16A34A]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#16A34A]">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A]" />
-          <span>Aktif Membimbing</span>
-        </span>
-      </div>
-
-      <div className="flex-1 overflow-y-auto p-4 sm:p-5">
-        <div className="space-y-4">
-          <div className="rounded-2xl border border-[#E2E8F0] bg-[#F1F5F9] p-4 text-sm leading-relaxed text-[#0F172A]">
-            <div className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-[#0F766E]">
-              <Sparkles className="h-3.5 w-3.5" strokeWidth={2} />
-              <span>Mentor Nalar</span>
-            </div>
-            <p className="text-xs leading-relaxed text-[#475569] sm:text-sm">
-              Halo! Aku siap membimbingmu di{' '}
-              <strong className="font-semibold text-[#0F172A]">
-                Misi {payload.missionId} · {stageMeta.label}
-              </strong>
-              . Panel chat SSE &amp; hasil evaluasi rubrik akan aktif penuh pada
-              Sub-Task 3B.3.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-4 py-3 text-xs text-[#64748B]">
-            <MessageSquare
-              className="h-4 w-4 shrink-0 text-[#475569]"
-              strokeWidth={2}
-            />
-            <span>
-              Riwayat percakapan tahap ini di database: {recentHistoryCount}{' '}
-              pesan.
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <div className="shrink-0 border-t border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 sm:px-5">
-        <p className="text-center text-xs text-[#64748B]">
-          Input diskusi AI Mentor &amp; tombol lanjut tahap akan aktif di 3B.3.
-        </p>
-      </div>
-    </div>
+    <RightMentorPanel
+      missionId={payload.missionId}
+      stage={payload.stage}
+      currentLevel={currentLevel}
+      timeline={timeline}
+      chatInput={chatInput}
+      onChatInputChange={setChatInput}
+      onSendChat={() => {
+        void handleSendChat();
+      }}
+      isStreaming={isStreaming}
+      isEvaluating={isEvaluating}
+      errorMessage={mentorError}
+      onDismissError={() => setMentorError(null)}
+      isStagePassed={isStagePassed}
+      nextStageUrl={nextStageUrl}
+    />
   );
 
   return (
     <MissionWorkspaceShell
       payload={payload}
-      progress={progress}
+      progress={effectiveProgress}
       currentLevel={currentLevel}
       notice={notice}
+      hasUnreadMentor={hasUnreadMentor}
+      activeTab={activeTab}
+      onTabChange={handleTabChange}
       leftPanel={leftPanel}
       rightPanel={rightPanel}
     />
