@@ -4,7 +4,9 @@ import { redirect } from 'next/navigation';
 
 import { MissionWorkspaceCoordinator } from '@/components/workspace/MissionWorkspaceCoordinator';
 import { getMissionById } from '@/lib/missions';
+import { mapInteractionLogsToTimeline } from '@/lib/missions/mentor-timeline';
 import {
+  STAGE_ORDER,
   buildPublicStagePayload,
   parseMissionRouteParams,
 } from '@/lib/missions/workspace-helpers';
@@ -14,7 +16,7 @@ import {
   getStageDraft,
   getStudentGateProfile,
 } from '@/lib/services/mission-gate.service';
-import { getRecentStageChatHistory } from '@/lib/services/telemetry.service';
+import { getStageInteractionLogsForTimeline } from '@/lib/services/telemetry.service';
 
 export const metadata: Metadata = {
   title: 'Ruang Kerja Misi — Nalar',
@@ -100,17 +102,36 @@ async function MissionWorkspaceLoader({
   // Proyeksi DTO publik aman (tanpa rubricCriteria & staticHints)
   const payload = buildPublicStagePayload(mission, parsed.stage);
 
-  const [initialDraftRecord, recentHistory, resolvedSearchParams] =
+  const [initialDraftRecord, rawTimelineLogs, resolvedSearchParams] =
     await Promise.all([
       getStageDraft(session.studentId, parsed.missionId, parsed.stage),
-      getRecentStageChatHistory(
+      getStageInteractionLogsForTimeline(
         session.studentId,
         parsed.missionId,
         parsed.stage,
-        8
+        20
       ),
       searchParams,
     ]);
+
+  const initialTimeline = mapInteractionLogsToTimeline(rawTimelineLogs);
+
+  const stagePassedMap = {
+    logic: access.progress.logic_passed,
+    analysis: access.progress.analysis_passed,
+    evaluation: access.progress.evaluation_passed,
+    coding: access.progress.coding_passed,
+  };
+
+  const initialIsStagePassed = stagePassedMap[parsed.stage];
+  const stageIndex = STAGE_ORDER.indexOf(parsed.stage);
+  const nextStage =
+    stageIndex >= 0 && stageIndex < STAGE_ORDER.length - 1
+      ? STAGE_ORDER[stageIndex + 1]
+      : null;
+  const initialNextStageUrl = nextStage
+    ? `/missions/${parsed.missionId}/${nextStage}`
+    : null;
 
   const rawNotice = resolvedSearchParams.notice;
   const notice = Array.isArray(rawNotice) ? rawNotice[0] : rawNotice;
@@ -128,7 +149,9 @@ async function MissionWorkspaceLoader({
       currentLevel={studentProfile.currentLevel}
       initialDraft={initialDraftRecord.contentText}
       initialDraftUpdatedAt={initialDraftRecord.updatedAt}
-      recentHistoryCount={recentHistory.length}
+      initialTimeline={initialTimeline}
+      initialIsStagePassed={initialIsStagePassed}
+      initialNextStageUrl={initialNextStageUrl}
       notice={notice}
     />
   );

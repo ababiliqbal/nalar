@@ -10,12 +10,16 @@ import type {
 } from '@/lib/missions/workspace-helpers';
 import type { ScaffoldingLevelCode } from '@/lib/types/domain';
 
+export type WorkspaceTab = 'work' | 'mentor';
+
 export interface MissionWorkspaceShellProps {
   payload: PublicMissionStagePayload;
   progress: StagePassFlags;
   currentLevel: ScaffoldingLevelCode;
   notice?: string;
   hasUnreadMentor?: boolean;
+  activeTab?: WorkspaceTab;
+  onTabChange?: (nextTab: WorkspaceTab) => void;
   leftPanel: React.ReactNode;
   rightPanel: React.ReactNode;
 }
@@ -26,11 +30,22 @@ export function MissionWorkspaceShell({
   currentLevel,
   notice,
   hasUnreadMentor = false,
+  activeTab: controlledTab,
+  onTabChange,
   leftPanel,
   rightPanel,
 }: MissionWorkspaceShellProps) {
-  const [activeTab, setActiveTab] = useState<'work' | 'mentor'>('work');
+  const [internalTab, setInternalTab] = useState<WorkspaceTab>('work');
   const [dismissedNotice, setDismissedNotice] = useState(false);
+
+  const activeTab = controlledTab ?? internalTab;
+
+  function handleSelectTab(nextTab: WorkspaceTab) {
+    if (controlledTab === undefined) {
+      setInternalTab(nextTab);
+    }
+    onTabChange?.(nextTab);
+  }
 
   const showStageLockedNotice = notice === 'stage-locked' && !dismissedNotice;
 
@@ -78,7 +93,7 @@ export function MissionWorkspaceShell({
           type="button"
           role="tab"
           aria-selected={activeTab === 'work'}
-          onClick={() => setActiveTab('work')}
+          onClick={() => handleSelectTab('work')}
           className={`flex cursor-pointer items-center justify-center gap-2 border-b-2 py-3 text-xs font-bold transition-colors sm:text-sm ${
             activeTab === 'work'
               ? 'border-[#0F766E] text-[#0F766E]'
@@ -93,7 +108,7 @@ export function MissionWorkspaceShell({
           type="button"
           role="tab"
           aria-selected={activeTab === 'mentor'}
-          onClick={() => setActiveTab('mentor')}
+          onClick={() => handleSelectTab('mentor')}
           className={`relative flex cursor-pointer items-center justify-center gap-2 border-b-2 py-3 text-xs font-bold transition-colors sm:text-sm ${
             activeTab === 'mentor'
               ? 'border-[#0F766E] text-[#0F766E]'

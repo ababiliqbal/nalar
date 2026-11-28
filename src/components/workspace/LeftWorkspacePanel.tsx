@@ -19,6 +19,7 @@ export interface LeftWorkspacePanelProps {
   hintSource: 'ai' | 'fallback' | null;
   hintStatus: AutoHintStatus;
   isEvaluating: boolean;
+  isBusy?: boolean;
   actionNote?: string | null;
 }
 
@@ -33,11 +34,13 @@ export function LeftWorkspacePanel({
   hintSource,
   hintStatus,
   isEvaluating,
+  isBusy = false,
   actionNote,
 }: LeftWorkspacePanelProps) {
   const isCodingStage = payload.stage === 'coding';
+  const lockedForAi = isEvaluating || isBusy;
   const canCheckAnswer =
-    !isCodingStage && !isEvaluating && text.trim().length > 0;
+    !isCodingStage && !lockedForAi && text.trim().length >= 5;
 
   return (
     <div className="flex flex-1 flex-col lg:h-full lg:overflow-hidden">
@@ -61,7 +64,7 @@ export function LeftWorkspacePanel({
             hint={hint}
             hintSource={hintSource}
             hintStatus={hintStatus}
-            disabled={isEvaluating}
+            disabled={lockedForAi}
           />
         </div>
       </div>
