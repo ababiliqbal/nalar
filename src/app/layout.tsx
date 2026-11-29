@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Metadata } from 'next';
 import { JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
@@ -22,7 +23,9 @@ export const metadata: Metadata = {
     'Platform latihan berpikir komputasional dan transisi pemrograman Python untuk siswa SMA Kelas X (KKA Fase E) dengan alur 4 tahap dan bimbingan AI adaptif.',
 };
 
-export default function RootLayout({ children }: LayoutProps<'/'>) {
+export default function RootLayout({
+  children,
+}: Readonly<{ children: ReactNode }>) {
   return (
     <html
       lang="id"
