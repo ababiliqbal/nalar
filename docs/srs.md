@@ -212,7 +212,7 @@ Nalar adalah sistem web _greenfield_ yang berdiri sendiri (_standalone web appli
 
 - **Input:** `missionId`, `stage`, `currentInputText` (tanpa PII siswa).
 - **Aturan Pemicuan Klien (Wajib Diterapkan Ketat):**
-  1. _Debounce idle:_ dipicu hanya setelah siswa berhenti mengetik selama **10–15 detik** (bukan 2 atau 3 detik).
+  1. _Debounce idle:_ dipicu hanya setelah siswa berhenti mengetik selama **6 detik** (bukan 2 atau 3 detik).
   2. _Minimum delta & content hashing:_ teks minimal 20 karakter dan berubah minimal **25 karakter** dibanding hash teks permintaan hint terakhir.
   3. _Cooldown:_ minimal jeda **35 detik** sejak auto-hint terakhir diterima.
   4. _Cancellation:_ jika siswa kembali mengetik saat request masih _in-flight_, batalkan request melalui `AbortController`.
@@ -388,7 +388,7 @@ Bagian ini mengikat seluruh AI Coding Agent yang bertugas menghasilkan kode impl
 2. **DILARANG** menggunakan Monaco Editor (terlalu berat untuk komputer lab 4 GB RAM dan mobile).
 3. **DILARANG** menggunakan `eval()`, `new Function()`, atau menjalankan Python di server Vercel.
 4. **DILARANG** mengirim kunci jawaban pretest ke sisi klien atau menghitung skor pretest di browser.
-5. **DILARANG** menembak `/api/ai/hint` setiap 2–3 detik tanpa _debounce_ 10–15 detik, cek delta >= 25 karakter, _cooldown_ 35 detik, dan `AbortController`.
+5. **DILARANG** menembak `/api/ai/hint` setiap 2–3 detik tanpa _debounce_ 6 detik, cek delta >= 25 karakter, _cooldown_ 35 detik, dan `AbortController`.
 6. **DILARANG** menyimpan indeks rotasi API key hanya pada variabel memori lokal _in-process_ tanpa _randomized start_ dan _shared cooldown circuit breaker_.
 7. **DILARANG** mengaktifkan tombol `Lanjut ke Tahap Berikutnya` atau `Selesaikan Misi` sebelum verifikasi server/test-runner mengembalikan status lulus.
 8. **DILARANG** menyertakan Nama, NISN, Kelas, atau Asal Sekolah siswa ke dalam prompt Google Gemini API.

@@ -623,7 +623,7 @@ STATE LOKAL: lastSentHash = null, lastSentLength = 0, lastSentTime = 0, activeAb
 SAAT EVENT onInputChange(text):
 1. Jika activeAbort != null:
      activeAbort.abort(); activeAbort = null   // Batalkan request hint usang
-2. Reset timer debounce (T_idle = 12.000 ms).
+2. Reset timer debounce (T_idle = 6.000 ms).
 
 SAAT TIMER T_idle BERAKHIR:
 3. trimmed = trim(text)

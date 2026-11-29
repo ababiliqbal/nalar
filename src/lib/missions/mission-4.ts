@@ -16,6 +16,8 @@ export const mission4: MissionDefinition = {
     logic: {
       prompt:
         'Jelaskan dengan bahasa sehari-hari: (1) bagaimana strategi menemukan nilai terbesar pada setumpuk kartu nilai secara berurutan; dan (2) bagaimana cara kerja pencarian bagi-dua (Binary Search) pada data yang sudah urut sehingga lebih cepat dibanding memeriksa satu per satu dari awal.',
+      inputPlaceholder:
+        'Jelaskan dua hal: (1) strategi menemukan nilai terbesar secara berurutan, dan (2) cara kerja pembagian dua wilayah pencarian pada data terurut...',
       rubricCriteria: [
         'Menjelaskan strategi mencari nilai tertinggi dengan menyimpan satu nilai terbesar sementara lalu membandingkannya dengan elemen berikutnya satu per satu.',
         'Menyebutkan prasyarat mutlak Binary Search, yaitu data harus sudah tersusun terurut.',
@@ -34,6 +36,21 @@ export const mission4: MissionDefinition = {
     analysis: {
       prompt:
         'Tuliskan pseudocode untuk dua fungsi: (1) cari_tertinggi(daftar_nilai) yang menangani list kosong dan memakai loop; serta (2) cari_binary(daftar_terurut, target) menggunakan batas kiri, kanan, indeks tengah = (kiri + kanan) // 2, dan loop WHILE kiri <= kanan.',
+      inputPlaceholder: [
+        '# Bagian 1: Mencari nilai tertinggi',
+        'FUNGSI cari_tertinggi(daftar_nilai)',
+        '    IF <daftar kosong> THEN RETURN ...',
+        '    SET tertinggi = <nilai awal>',
+        '    FOR setiap nilai IN daftar_nilai',
+        '        ...',
+        '',
+        '# Bagian 2: Pencarian biner (Binary Search)',
+        'FUNGSI cari_binary(daftar_terurut, target)',
+        '    SET low = ..., high = ...',
+        '    WHILE <syarat batas>',
+        '        SET mid = ...',
+        '        ...',
+      ].join('\n'),
       rubricCriteria: [
         'Pada cari_tertinggi, mengecek apakah daftar_nilai kosong (kembalikan None) dan memperbarui variabel tertinggi memakai perulangan.',
         'Pada cari_binary, menginisialisasi kiri = 0 dan kanan = panjang(daftar_terurut) - 1 dengan kondisi perulangan WHILE kiri <= kanan.',
@@ -54,6 +71,8 @@ export const mission4: MissionDefinition = {
         'Sekolah memiliki 1.000 data nilai ujian yang sudah terurut menaik. Bandingkan jumlah langkah pengecekan maksimum (kasus terburuk) antara Sequential Search dan Binary Search! Lalu telusuri apa yang terjadi pada algoritmamu bila target tidak ada di daftar atau daftar kosong [].',
       prompt:
         'Bandingkan jumlah langkah maksimum Sequential Search vs Binary Search untuk 1.000 data terurut, serta jelaskan perilaku kedua fungsimu saat target tidak ditemukan dan saat input berupa list kosong []!',
+      inputPlaceholder:
+        'Bandingkan jumlah langkah maksimum Sequential Search vs Binary Search untuk 1.000 data terurut, lalu jelaskan perilaku kedua fungsi saat target tidak ada dan saat daftar kosong []...',
       rubricCriteria: [
         'Menyatakan jumlah langkah maksimum Sequential Search pada 1.000 data adalah 1.000 langkah (linear terhadap banyak data).',
         'Menyatakan jumlah langkah maksimum Binary Search pada 1.000 data jauh lebih sedikit, yaitu sekitar 10 langkah (karena 2^10 = 1.024).',

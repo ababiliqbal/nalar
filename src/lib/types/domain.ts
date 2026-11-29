@@ -31,16 +31,19 @@ export interface MissionDefinition {
   stages: {
     logic: {
       prompt: string;
+      inputPlaceholder: string;
       rubricCriteria: string[];
       staticHints: Record<ScaffoldingLevelCode, string>;
     };
     analysis: {
       prompt: string;
+      inputPlaceholder: string;
       rubricCriteria: string[];
       staticHints: Record<ScaffoldingLevelCode, string>;
     };
     evaluation: {
       prompt: string;
+      inputPlaceholder: string;
       edgeCaseScenario: string;
       rubricCriteria: string[];
       staticHints: Record<ScaffoldingLevelCode, string>;

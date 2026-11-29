@@ -2,6 +2,7 @@
 
 import { Lightbulb, Loader2 } from 'lucide-react';
 
+import { SafeMentorMarkdown } from '@/components/workspace/SafeMentorMarkdown';
 import type { AutoHintStatus } from '@/components/workspace/useAutoHint';
 
 export interface InlineHintBarProps {
@@ -18,7 +19,7 @@ export function InlineHintBar({ hint, source, status }: InlineHintBarProps) {
         ? source === 'fallback'
           ? 'Pemantik terkurasi aktif'
           : 'Pemantik aktif'
-        : 'Aktif otomatis setelah jeda 12 dtk';
+        : 'Aktif otomatis setelah jeda 6 dtk';
 
   return (
     <div className="border-t border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
@@ -44,11 +45,14 @@ export function InlineHintBar({ hint, source, status }: InlineHintBarProps) {
       </div>
 
       {hint ? (
-        <p className="mt-2 rounded-lg border border-amber-200/80 bg-[#FFFBEB] px-3 py-2 font-mono text-xs italic leading-relaxed text-[#475569]">
-          {hint}
-        </p>
+        <div className="mt-2 rounded-lg border border-amber-200/80 bg-[#FFFBEB] px-3 py-2">
+          <SafeMentorMarkdown
+            text={hint}
+            className="space-y-1 not-italic font-sans text-xs leading-relaxed text-[#475569]"
+          />
+        </div>
       ) : (
-        <p className="mt-1.5 font-mono text-xs italic leading-relaxed text-[#64748B]">
+        <p className="mt-1.5 not-italic font-sans text-xs leading-relaxed text-[#64748B]">
           {status === 'loading'
             ? 'Sedang membaca arah tulisanmu untuk menyiapkan satu pertanyaan pemantik...'
             : 'Mulai tuliskan penalaranmu (minimal 20 karakter). Pemantik singkat akan muncul otomatis jika kamu berhenti sejenak.'}

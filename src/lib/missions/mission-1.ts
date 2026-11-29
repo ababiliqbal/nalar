@@ -18,6 +18,8 @@ export const mission1: MissionDefinition = {
     logic: {
       prompt:
         'Pagi ini cuaca sedang hujan deras, Jalan Tikus tidak banjir, dan Mamat tidak membawa uang tol. Dengan bahasa sehari-hari yang runtut, jelaskan jalur mana yang sebaiknya dipilih Mamat beserta alasan mengapa dua jalur lainnya tidak dipilih!',
+      inputPlaceholder:
+        'Jelaskan sisa waktu perjalanan, alasan mengapa dua jalur lain tidak cocok pada kondisi pagi ini, lalu simpulkan jalur yang sebaiknya dipilih...',
       rubricCriteria: [
         'Menyebutkan batas waktu maksimal perjalanan Mamat adalah 25 menit (dari 06.35 hingga 07.00).',
         'Menjelaskan bahwa Jalur A (Jalan Raya) tidak dapat dipilih saat hujan karena waktu tempuhnya 45 menit (melebihi batas 25 menit).',
@@ -36,6 +38,17 @@ export const mission1: MissionDefinition = {
     analysis: {
       prompt:
         'Susun pseudocode terstruktur (gunakan INPUT, IF, ELIF, ELSE, dan OUTPUT) untuk menentukan rute berdasarkan tiga kondisi boolean: hujan, banjir, dan punya_uang sesuai urutan prioritas Jalur A -> Jalur B -> Jalur C -> Tidak Ada Jalur Aman.',
+      inputPlaceholder: [
+        'INPUT hujan, banjir, punya_uang',
+        'IF <kondisi_prioritas_1> THEN',
+        '    OUTPUT <pilihan_1>',
+        'ELSE IF <kondisi_prioritas_2> THEN',
+        '    OUTPUT <pilihan_2>',
+        'ELSE IF <kondisi_prioritas_3> THEN',
+        '    OUTPUT <pilihan_3>',
+        'ELSE',
+        '    OUTPUT <opsi_cadangan>',
+      ].join('\n'),
       rubricCriteria: [
         'Menuliskan deklarasi input untuk ketiga kondisi boolean: hujan, banjir, dan punya_uang.',
         'Menyusun percabangan berurutan (IF / ELIF) dengan prioritas tepat: tidak hujan -> "Jalur A", tidak banjir -> "Jalur B", dan punya_uang -> "Jalur C".',
@@ -56,6 +69,8 @@ export const mission1: MissionDefinition = {
         'Pagi ini terjadi cuaca ekstrem: hujan turun sangat deras (hujan = True), Jalan Tikus tergenang banjir (banjir = True), dan Mamat lupa membawa uang tol (punya_uang = False).',
       prompt:
         'Telusuri pseudocode yang kamu buat terhadap skenario kasus ekstrem di atas! Cabang mana yang akhirnya dijalankan, apa keluarannya, dan apa dampaknya jika cabang ELSE lupa ditulis dalam algoritma?',
+      inputPlaceholder:
+        'Telusuri kondisi ketiga jalur satu per satu saat cuaca ekstrem terjadi, tuliskan cabang yang akhirnya dijalankan, dan jelaskan dampaknya jika cabang ELSE tidak ada...',
       rubricCriteria: [
         'Menelusuri kondisi Jalur A, Jalur B, dan Jalur C satu per satu serta membuktikan ketiganya bernilai salah pada skenario ekstrem.',
         'Menyimpulkan keluaran akhir yang benar adalah "Tidak Ada Jalur Aman" dari cabang ELSE.',

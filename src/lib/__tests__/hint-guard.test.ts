@@ -11,8 +11,8 @@ import {
 } from '@/lib/ai/hint-guard';
 
 describe('hint-guard.ts — Algoritma 2 Client-Side Auto-Hint Guard', () => {
-  it('menjaga konstanta guard sesuai SRS & SDD (12s idle, 20 min len, 25 delta, 35s cooldown)', () => {
-    expect(HINT_IDLE_MS).toBe(12_000);
+  it('menjaga konstanta guard sesuai SRS & SDD (6s idle, 20 min len, 25 delta, 35s cooldown)', () => {
+    expect(HINT_IDLE_MS).toBe(6_000);
     expect(HINT_MIN_LENGTH).toBe(20);
     expect(HINT_MIN_DELTA_CHARS).toBe(25);
     expect(HINT_COOLDOWN_MS).toBe(35_000);

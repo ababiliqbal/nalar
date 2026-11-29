@@ -227,4 +227,42 @@ describe('prompt-builder.ts — Zero-PII, Persona Scaffolding, & Anti Prompt Inj
     );
     expect(built.userPrompt).toContain('Hasil 100000 padahal seharusnya 90000');
   });
+
+  it('8. memuat kalibrasi pedagogi (blank skeleton & isomorphic example), larangan LaTeX, serta teks polos Auto-Hint sambil menjaga anti-spoiler & Zero-PII', () => {
+    const explorerChat = buildMentorChatPrompt({
+      mission: mission1,
+      stage: 'coding',
+      level: 'EXPLORER',
+      userMessage: 'Aku bingung cara menulis if dan elif di Python.',
+    });
+    const architectChat = buildMentorChatPrompt({
+      mission: mission1,
+      stage: 'coding',
+      level: 'ARCHITECT',
+      userMessage: 'Apa sintaks dasar elif di Python?',
+    });
+    const autoHint = buildAutoHintPrompt({
+      mission: mission1,
+      stage: 'analysis',
+      level: 'BUILDER',
+      currentInput: 'INPUT hujan, banjir, punya_uang',
+    });
+
+    for (const built of [explorerChat, architectChat, autoHint]) {
+      expect(built.systemInstruction).toContain('blank skeleton');
+      expect(built.systemInstruction).toContain('isomorphic example');
+      expect(built.systemInstruction).toContain('ATURAN FORMAT TANPA LATEX');
+      expect(built.systemInstruction).toContain('DILARANG menulis notasi LaTeX');
+      expect(built.systemInstruction).toContain('DILARANG KERAS');
+      expect(built.systemInstruction).toContain('Jangan pernah meminta atau menyebut data pribadi siswa');
+    }
+
+    expect(architectChat.systemInstruction).toContain(
+      'referensi sintaks singkat'
+    );
+    expect(autoHint.systemInstruction).toContain(
+      'teks polos Bahasa Indonesia'
+    );
+    expect(autoHint.systemInstruction).toContain('tanpa sintaks LaTeX');
+  });
 });

@@ -6,6 +6,7 @@ import { parseInlineTokens } from '@/lib/ai/safe-markdown-parser';
 
 export interface SafeMentorMarkdownProps {
   text: string;
+  className?: string;
 }
 
 function renderInlineFormatting(line: string, keyPrefix: string): ReactNode[] {
@@ -20,6 +21,37 @@ function renderInlineFormatting(line: string, keyPrefix: string): ReactNode[] {
         >
           {token.text}
         </code>
+      );
+    }
+
+    if (token.type === 'math') {
+      return (
+        <span
+          key={`${keyPrefix}-math-${idx}`}
+          className="font-mono text-[0.95em]"
+        >
+          {token.segments.map((seg, segIdx) => {
+            if (seg.kind === 'sup') {
+              return (
+                <sup key={`${keyPrefix}-math-${idx}-sup-${segIdx}`}>
+                  {seg.value}
+                </sup>
+              );
+            }
+            if (seg.kind === 'sub') {
+              return (
+                <sub key={`${keyPrefix}-math-${idx}-sub-${segIdx}`}>
+                  {seg.value}
+                </sub>
+              );
+            }
+            return (
+              <Fragment key={`${keyPrefix}-math-${idx}-txt-${segIdx}`}>
+                {seg.value}
+              </Fragment>
+            );
+          })}
+        </span>
       );
     }
 
@@ -119,7 +151,10 @@ function parseMarkdownBlocks(rawText: string): ParsedBlock[] {
  * Merender teks markdown ringan dari AI Mentor menggunakan pure React nodes
  * (tanpa dangerouslySetInnerHTML, 100% aman dari XSS).
  */
-export function SafeMentorMarkdown({ text }: SafeMentorMarkdownProps) {
+export function SafeMentorMarkdown({
+  text,
+  className = 'space-y-2.5 text-[13.5px] leading-relaxed text-[#0F172A]',
+}: SafeMentorMarkdownProps) {
   const blocks = parseMarkdownBlocks(text);
 
   if (blocks.length === 0) {
@@ -127,7 +162,7 @@ export function SafeMentorMarkdown({ text }: SafeMentorMarkdownProps) {
   }
 
   return (
-    <div className="space-y-2.5 text-[13.5px] leading-relaxed text-[#0F172A]">
+    <div className={className}>
       {blocks.map((block, blockIdx) => {
         if (block.type === 'ul') {
           return (
