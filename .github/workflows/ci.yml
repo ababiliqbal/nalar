@@ -37,6 +37,9 @@ jobs:
       - name: Install dependencies (deterministic)
         run: npm ci
 
+      - name: Generate Next.js route types
+        run: npx next typegen
+
       - name: TypeScript strict check
         run: npx tsc --noEmit
 
