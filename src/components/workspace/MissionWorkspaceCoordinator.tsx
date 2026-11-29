@@ -9,6 +9,7 @@ import {
   type WorkspaceTab,
 } from '@/components/workspace/MissionWorkspaceShell';
 import { PyodidePrefetcher } from '@/components/workspace/PyodidePrefetcher';
+import type { MissionCompletionPayload } from '@/components/workspace/ReflectionCompletionCard';
 import { RightMentorPanel } from '@/components/workspace/RightMentorPanel';
 import { useAutoHint } from '@/components/workspace/useAutoHint';
 import { useDraftAutoSave } from '@/components/workspace/useDraftAutoSave';
@@ -24,6 +25,7 @@ import type {
   PythonExecutionResult,
 } from '@/lib/pyodide/types';
 import type {
+  MissionStatus,
   RubricEvaluationResult,
   ScaffoldingLevelCode,
 } from '@/lib/types/domain';
@@ -38,7 +40,14 @@ export interface MissionWorkspaceCoordinatorProps {
   initialTimeline: MentorTimelineItem[];
   initialIsStagePassed: boolean;
   initialNextStageUrl: string | null;
+  initialMissionStatus?: MissionStatus;
+  initialReflectionText?: string;
   notice?: string;
+}
+
+interface CompleteMissionApiResponse extends MissionCompletionPayload {
+  ok?: boolean;
+  error?: string;
 }
 
 interface EvaluateApiResponse extends RubricEvaluationResult {
@@ -74,10 +83,14 @@ export function MissionWorkspaceCoordinator({
   initialTimeline,
   initialIsStagePassed,
   initialNextStageUrl,
+  initialMissionStatus = 'active',
+  initialReflectionText = '',
   notice,
 }: MissionWorkspaceCoordinatorProps) {
   const router = useRouter();
 
+  const [activeLevel, setActiveLevel] =
+    useState<ScaffoldingLevelCode>(currentLevel);
   const [timeline, setTimeline] =
     useState<MentorTimelineItem[]>(initialTimeline);
   const [chatInput, setChatInput] = useState('');
@@ -91,13 +104,22 @@ export function MissionWorkspaceCoordinator({
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('work');
   const [hasUnreadMentor, setHasUnreadMentor] = useState(false);
 
-  // State khusus Tahap 4 (Pyodide Web Worker & CodeMirror 6)
+  // State khusus Tahap 4 (Pyodide Web Worker, CodeMirror 6, & Refleksi Akhir Misi)
   const [pyodideStatus, setPyodideStatus] =
     useState<PyodideEngineStatus>('idle');
   const [codingResult, setCodingResult] =
     useState<PythonExecutionResult | null>(null);
   const [isRunningCode, setIsRunningCode] = useState(false);
   const [isAnalyzingCode, setIsAnalyzingCode] = useState(false);
+  const [missionStatus, setMissionStatus] =
+    useState<MissionStatus>(initialMissionStatus);
+  const [savedReflection, setSavedReflection] = useState<string>(
+    initialReflectionText
+  );
+  const [completionResult, setCompletionResult] =
+    useState<MissionCompletionPayload | null>(null);
+  const [isCompletingMission, setIsCompletingMission] = useState(false);
+  const [completionError, setCompletionError] = useState<string | null>(null);
 
   const effectiveProgress: StagePassFlags = isStagePassed
     ? {
@@ -190,6 +212,67 @@ export function MissionWorkspaceCoordinator({
       return;
     }
     void getPyodideRunner().prefetch();
+  }
+
+  async function handleCompleteMission(reflectionText: string) {
+    const trimmed = reflectionText.trim();
+    if (
+      payload.stage !== 'coding' ||
+      !isStagePassed ||
+      trimmed.length < 15 ||
+      isCompletingMission
+    ) {
+      return;
+    }
+
+    setIsCompletingMission(true);
+    setCompletionError(null);
+
+    try {
+      const response = await fetch(
+        `/api/missions/${payload.missionId}/complete`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ reflectionText: trimmed }),
+        }
+      );
+
+      const data = (await response.json()) as Partial<CompleteMissionApiResponse>;
+
+      if (!response.ok || !data.adaptation) {
+        setCompletionError(
+          data.error ??
+            'Gagal menyimpan refleksi akhir misi. Silakan coba kirim ulang.'
+        );
+        return;
+      }
+
+      const resultPayload: MissionCompletionPayload = {
+        alreadyCompleted: Boolean(data.alreadyCompleted),
+        missionId: payload.missionId,
+        nextMissionId:
+          typeof data.nextMissionId === 'number' ? data.nextMissionId : null,
+        nextMissionUrl:
+          typeof data.nextMissionUrl === 'string' ? data.nextMissionUrl : null,
+        allMissionsCompleted: Boolean(data.allMissionsCompleted),
+        adaptation: data.adaptation,
+      };
+
+      setSavedReflection(trimmed);
+      setMissionStatus('completed');
+      setCompletionResult(resultPayload);
+      setActiveLevel(resultPayload.adaptation.nextLevel);
+      router.refresh();
+    } catch {
+      setCompletionError(
+        'Koneksi ke server terputus saat menyelesaikan misi. Refleksimu tetap aman di kotak ketik, silakan coba lagi.'
+      );
+    } finally {
+      setIsCompletingMission(false);
+    }
   }
 
   async function handleRunCode() {
@@ -587,6 +670,9 @@ export function MissionWorkspaceCoordinator({
           ? 'Tulis minimal 5 karakter sebelum menekan Cek Jawaban.'
           : null
       }
+      showMobileReflectionBanner={payload.stage === 'coding' && isStagePassed}
+      isMissionCompleted={missionStatus === 'completed'}
+      onOpenMentorTab={() => handleTabChange('mentor')}
     />
   );
 
@@ -594,7 +680,7 @@ export function MissionWorkspaceCoordinator({
     <RightMentorPanel
       missionId={payload.missionId}
       stage={payload.stage}
-      currentLevel={currentLevel}
+      currentLevel={activeLevel}
       timeline={timeline}
       chatInput={chatInput}
       onChatInputChange={setChatInput}
@@ -608,6 +694,15 @@ export function MissionWorkspaceCoordinator({
       onDismissError={() => setMentorError(null)}
       isStagePassed={isStagePassed}
       nextStageUrl={nextStageUrl}
+      missionStatus={missionStatus}
+      reflectionQuestion={payload.reflectionQuestion}
+      savedReflection={savedReflection}
+      completionResult={completionResult}
+      isCompletingMission={isCompletingMission}
+      completionError={completionError}
+      onSubmitReflection={(reflectionText) => {
+        void handleCompleteMission(reflectionText);
+      }}
     />
   );
 
@@ -617,7 +712,7 @@ export function MissionWorkspaceCoordinator({
       <MissionWorkspaceShell
         payload={payload}
         progress={effectiveProgress}
-        currentLevel={currentLevel}
+        currentLevel={activeLevel}
         notice={notice}
         hasUnreadMentor={hasUnreadMentor}
         activeTab={activeTab}

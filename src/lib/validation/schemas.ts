@@ -154,6 +154,14 @@ export const codingSubmitRequestSchema = z.object({
   testResults: z.array(pythonTestCaseResultSchema).max(30),
 });
 
+export const completeMissionRequestSchema = z.object({
+  reflectionText: z
+    .string({ error: 'Refleksi wajib berupa teks' })
+    .trim()
+    .min(15, 'Tuliskan refleksi singkat minimal 15 karakter ya.')
+    .max(1500, 'Refleksi maksimal 1.500 karakter'),
+});
+
 export type AiHintRequestInput = z.infer<typeof aiHintRequestSchema>;
 export type AiChatRequestInput = z.infer<typeof aiChatRequestSchema>;
 export type EvaluateStageRequestInput = z.infer<
@@ -162,5 +170,8 @@ export type EvaluateStageRequestInput = z.infer<
 export type StageDraftUpdateInput = z.infer<typeof stageDraftUpdateSchema>;
 export type CodingSubmitRequestInput = z.infer<
   typeof codingSubmitRequestSchema
+>;
+export type CompleteMissionRequestInput = z.infer<
+  typeof completeMissionRequestSchema
 >;
 

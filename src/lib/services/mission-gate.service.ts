@@ -2,6 +2,11 @@ import 'server-only';
 
 import { MISSIONS } from '@/lib/missions';
 import { getSupabaseAdmin } from '@/lib/db/supabase-admin';
+import {
+  computeNextScaffoldingLevel,
+  type MissionIndependenceMetrics,
+  type ScaffoldingAdaptationResult,
+} from '@/lib/services/scaffolding.service';
 import type {
   MissionStage,
   MissionStatus,
@@ -679,5 +684,216 @@ export async function getStageDraft(
   return {
     contentText: data?.content_text ?? '',
     updatedAt: data?.updated_at ?? null,
+  };
+}
+
+export type MissionCompletionErrorCode =
+  | 'INVALID_MISSION'
+  | 'STUDENT_NOT_FOUND'
+  | 'MISSION_LOCKED'
+  | 'CODING_NOT_PASSED';
+
+export class MissionCompletionError extends Error {
+  readonly statusCode: 400 | 401 | 403;
+  readonly code: MissionCompletionErrorCode;
+
+  constructor(
+    statusCode: 400 | 401 | 403,
+    code: MissionCompletionErrorCode,
+    message: string
+  ) {
+    super(message);
+    this.name = 'MissionCompletionError';
+    this.statusCode = statusCode;
+    this.code = code;
+  }
+}
+
+export interface CompleteMissionWithReflectionInput {
+  studentId: string;
+  missionId: number;
+  reflectionText: string;
+}
+
+export interface CompleteMissionWithReflectionResult {
+  alreadyCompleted: boolean;
+  missionId: MissionId;
+  nextMissionId: MissionId | null;
+  allMissionsCompleted: boolean;
+  reflectionText: string;
+  adaptation: ScaffoldingAdaptationResult;
+}
+
+/**
+ * Menuntaskan sebuah misi setelah Tahap 4 (`coding_passed === true`), menyimpan refleksi
+ * metakognitif, membuka Misi berikutnya secara berurutan (jika masih `locked`), serta
+ * menjalankan adaptasi level fading scaffolding secara idempoten (FR-07).
+ */
+export async function completeMissionWithReflection(
+  input: CompleteMissionWithReflectionInput
+): Promise<CompleteMissionWithReflectionResult> {
+  const { studentId, missionId } = input;
+  const trimmedReflection = input.reflectionText.trim();
+
+  if (!isMissionId(missionId)) {
+    throw new MissionCompletionError(
+      400,
+      'INVALID_MISSION',
+      'Parameter misi tidak valid.'
+    );
+  }
+
+  const [rows, currentLevel] = await Promise.all([
+    ensureMissionProgressRows(studentId),
+    getStudentCurrentLevel(studentId),
+  ]);
+
+  if (!currentLevel) {
+    throw new MissionCompletionError(
+      401,
+      'STUDENT_NOT_FOUND',
+      'Profil siswa tidak ditemukan.'
+    );
+  }
+
+  const { missions } = computeMissionCardsState(rows);
+  const targetCard = missions.find((card) => card.id === missionId);
+  const targetRow = rows.find((row) => row.mission_id === missionId);
+
+  if (!targetRow || !targetCard || targetCard.status === 'locked') {
+    throw new MissionCompletionError(
+      403,
+      'MISSION_LOCKED',
+      'Misi ini masih terkunci. Selesaikan misi sebelumnya terlebih dahulu.'
+    );
+  }
+
+  if (!targetRow.coding_passed) {
+    throw new MissionCompletionError(
+      400,
+      'CODING_NOT_PASSED',
+      'Luluskan seluruh test case Python pada Tahap 4 sebelum menyelesaikan misi.'
+    );
+  }
+
+  const nextMissionId: MissionId | null =
+    missionId < 5 ? ((missionId + 1) as MissionId) : null;
+  const allMissionsCompleted = missionId === 5;
+  const supabase = getSupabaseAdmin();
+  const nowIso = new Date().toISOString();
+
+  // Idempotency Guard: misi yang sudah completed tidak boleh memicu adaptasi ulang
+  // maupun menimpa completed_at atau status Misi berikutnya.
+  if (targetRow.status === 'completed') {
+    if (
+      trimmedReflection.length > 0 &&
+      trimmedReflection !== (targetRow.reflection_text ?? '')
+    ) {
+      const { error: reflectionUpdateError } = await supabase
+        .from('mission_progress')
+        .update({
+          reflection_text: trimmedReflection,
+          updated_at: nowIso,
+        })
+        .eq('student_id', studentId)
+        .eq('mission_id', missionId);
+
+      if (reflectionUpdateError) {
+        throw new Error(
+          `Gagal memperbarui catatan refleksi misi: ${reflectionUpdateError.message}`
+        );
+      }
+    }
+
+    return {
+      alreadyCompleted: true,
+      missionId,
+      nextMissionId,
+      allMissionsCompleted,
+      reflectionText: trimmedReflection || targetRow.reflection_text || '',
+      adaptation: {
+        previousLevel: currentLevel,
+        nextLevel: currentLevel,
+        direction: 'maintained',
+        reason: 'Misi ini sudah selesai sebelumnya.',
+      },
+    };
+  }
+
+  // Transisi pertama kali (active -> completed)
+  // coding_attempts_count mencakup percobaan lulus terakhir, sehingga kegagalan coding = max(0, attempts - 1)
+  const metrics: MissionIndependenceMetrics = {
+    failedEvalCount: targetRow.failed_eval_count,
+    hintCount: targetRow.hint_count,
+    chatCount: targetRow.chat_count,
+    failedCodingCount: Math.max(0, targetRow.coding_attempts_count - 1),
+  };
+
+  const adaptation = computeNextScaffoldingLevel(currentLevel, metrics);
+
+  const { error: completeError } = await supabase
+    .from('mission_progress')
+    .update({
+      status: 'completed',
+      reflection_text: trimmedReflection,
+      completed_at: nowIso,
+      updated_at: nowIso,
+    })
+    .eq('student_id', studentId)
+    .eq('mission_id', missionId);
+
+  if (completeError) {
+    throw new Error(
+      `Gagal menandai misi ${missionId} selesai: ${completeError.message}`
+    );
+  }
+
+  // Buka kunci Misi berikutnya HANYA jika statusnya masih 'locked'
+  if (nextMissionId !== null) {
+    const nextRow = rows.find((row) => row.mission_id === nextMissionId);
+    if (!nextRow || nextRow.status === 'locked') {
+      const { error: unlockError } = await supabase
+        .from('mission_progress')
+        .update({
+          status: 'active',
+          current_stage: 'logic',
+          updated_at: nowIso,
+        })
+        .eq('student_id', studentId)
+        .eq('mission_id', nextMissionId)
+        .eq('status', 'locked');
+
+      if (unlockError) {
+        throw new Error(
+          `Gagal membuka Misi ${nextMissionId}: ${unlockError.message}`
+        );
+      }
+    }
+  }
+
+  // Perbarui current_level pada tabel students jika berubah (initial_level tetap utuh)
+  if (adaptation.nextLevel !== currentLevel) {
+    const { error: levelUpdateError } = await supabase
+      .from('students')
+      .update({
+        current_level: adaptation.nextLevel,
+        updated_at: nowIso,
+      })
+      .eq('id', studentId);
+
+    if (levelUpdateError) {
+      throw new Error(
+        `Gagal memperbarui level scaffolding siswa: ${levelUpdateError.message}`
+      );
+    }
+  }
+
+  return {
+    alreadyCompleted: false,
+    missionId,
+    nextMissionId,
+    allMissionsCompleted,
+    reflectionText: trimmedReflection,
+    adaptation,
   };
 }

@@ -16,11 +16,19 @@ import {
 } from 'lucide-react';
 
 import { EvaluationResultCard } from '@/components/workspace/EvaluationResultCard';
+import {
+  ReflectionCompletionCard,
+  type MissionCompletionPayload,
+} from '@/components/workspace/ReflectionCompletionCard';
 import { SafeMentorMarkdown } from '@/components/workspace/SafeMentorMarkdown';
 import { SCAFFOLDING_LEVELS } from '@/lib/constants/levels';
 import type { MentorTimelineItem } from '@/lib/missions/mentor-timeline';
 import { STAGE_META } from '@/lib/missions/workspace-helpers';
-import type { MissionStage, ScaffoldingLevelCode } from '@/lib/types/domain';
+import type {
+  MissionStage,
+  MissionStatus,
+  ScaffoldingLevelCode,
+} from '@/lib/types/domain';
 
 export interface RightMentorPanelProps {
   missionId: 1 | 2 | 3 | 4 | 5;
@@ -37,6 +45,13 @@ export interface RightMentorPanelProps {
   onDismissError: () => void;
   isStagePassed: boolean;
   nextStageUrl: string | null;
+  missionStatus?: MissionStatus;
+  reflectionQuestion?: string;
+  savedReflection?: string;
+  completionResult?: MissionCompletionPayload | null;
+  isCompletingMission?: boolean;
+  completionError?: string | null;
+  onSubmitReflection?: (reflectionText: string) => void;
 }
 
 const WELCOME_BY_LEVEL: Record<ScaffoldingLevelCode, string> = {
@@ -63,6 +78,13 @@ export function RightMentorPanel({
   onDismissError,
   isStagePassed,
   nextStageUrl,
+  missionStatus = 'active',
+  reflectionQuestion = '',
+  savedReflection = '',
+  completionResult = null,
+  isCompletingMission = false,
+  completionError = null,
+  onSubmitReflection,
 }: RightMentorPanelProps) {
   const feedContainerRef = useRef<HTMLDivElement | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
@@ -309,29 +331,45 @@ export function RightMentorPanel({
         </div>
       </form>
 
-      {/* Stage Gate Footer Bar (Tahap 1–3 & Status Kelulusan Tahap 4) */}
+      {/* Stage Gate Footer Bar (Tahap 1–3) & Kartu Refleksi/Penyelesaian Tahap 4 */}
       {isCodingStage ? (
-        <div
-          className={`flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-5 py-3 ${
-            isStagePassed
-              ? 'border-[#16A34A]/25 bg-[#F0FDF4]'
-              : 'border-[#E2E8F0] bg-[#F8FAFC]'
-          }`}
-        >
-          {isStagePassed ? (
-            <p className="inline-flex items-center gap-2 text-xs font-semibold text-[#15803D]">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#16A34A]" strokeWidth={2.2} />
-              <span>Semua test lulus! Siap mengisi refleksi akhir misi</span>
-            </p>
-          ) : (
-            <p className="inline-flex items-center gap-2 text-xs font-medium text-[#475569]">
-              <Lock className="h-3.5 w-3.5 shrink-0 text-[#64748B]" strokeWidth={2} />
-              <span>
-                Luluskan seluruh unit test untuk membuka refleksi akhir misi
-              </span>
-            </p>
-          )}
-        </div>
+        isStagePassed && onSubmitReflection ? (
+          <div className="max-h-[58%] shrink-0 overflow-y-auto border-t border-[#16A34A]/25 bg-[#F0FDF4]/60 p-3.5 sm:p-4">
+            <ReflectionCompletionCard
+              missionId={missionId}
+              reflectionQuestion={reflectionQuestion}
+              currentLevel={currentLevel}
+              isCompleted={missionStatus === 'completed'}
+              savedReflection={savedReflection}
+              completionResult={completionResult}
+              isSubmitting={isCompletingMission}
+              errorMessage={completionError}
+              onSubmitReflection={onSubmitReflection}
+            />
+          </div>
+        ) : (
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] bg-[#F8FAFC] px-5 py-3">
+            {isStagePassed ? (
+              <p className="inline-flex items-center gap-2 text-xs font-semibold text-[#15803D]">
+                <CheckCircle2
+                  className="h-4 w-4 shrink-0 text-[#16A34A]"
+                  strokeWidth={2.2}
+                />
+                <span>Semua test lulus! Siap mengisi refleksi akhir misi</span>
+              </p>
+            ) : (
+              <p className="inline-flex items-center gap-2 text-xs font-medium text-[#475569]">
+                <Lock
+                  className="h-3.5 w-3.5 shrink-0 text-[#64748B]"
+                  strokeWidth={2}
+                />
+                <span>
+                  Luluskan seluruh unit test untuk membuka refleksi akhir misi
+                </span>
+              </p>
+            )}
+          </div>
+        )
       ) : (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] bg-[#F8FAFC] px-5 py-3">
           <p className="text-xs font-medium text-[#475569]">

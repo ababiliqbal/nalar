@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCircle2, Loader2, Play } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Loader2, Play } from 'lucide-react';
 
 import { CaseCard } from '@/components/workspace/CaseCard';
 import { StageInputAdapter } from '@/components/workspace/StageInputAdapter';
@@ -32,6 +32,9 @@ export interface LeftWorkspacePanelProps {
   isEvaluating: boolean;
   isBusy?: boolean;
   actionNote?: string | null;
+  showMobileReflectionBanner?: boolean;
+  isMissionCompleted?: boolean;
+  onOpenMentorTab?: () => void;
 }
 
 export function LeftWorkspacePanel({
@@ -54,6 +57,9 @@ export function LeftWorkspacePanel({
   isEvaluating,
   isBusy = false,
   actionNote,
+  showMobileReflectionBanner = false,
+  isMissionCompleted = false,
+  onOpenMentorTab,
 }: LeftWorkspacePanelProps) {
   const isCodingStage = payload.stage === 'coding';
   const lockedForCoding = isRunningCode || isAnalyzingCode || isBusy;
@@ -98,6 +104,42 @@ export function LeftWorkspacePanel({
             hintStatus={hintStatus}
             disabled={isCodingStage ? isRunningCode : lockedForAi}
           />
+
+          {/* Banner CTA Mobile (< lg) untuk langsung menuju tab AI Mentor & isi refleksi */}
+          {showMobileReflectionBanner && onOpenMentorTab && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#16A34A]/35 bg-[#F0FDF4] p-4 lg:hidden">
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2
+                  className="mt-0.5 h-5 w-5 shrink-0 text-[#16A34A]"
+                  strokeWidth={2.2}
+                />
+                <div>
+                  <p className="text-xs font-bold text-[#14532D]">
+                    {isMissionCompleted
+                      ? `Misi ${payload.missionId} sudah tuntas!`
+                      : 'Semua unit test Python lulus!'}
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#166534]">
+                    {isMissionCompleted
+                      ? 'Buka tab AI Mentor untuk melihat ringkasan kelulusan dan navigasi misi berikutnya.'
+                      : 'Lanjut ke tab AI Mentor untuk mengisi refleksi singkat (30 detik) dan menyelesaikan misi.'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenMentorTab}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#16A34A] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#15803D]"
+              >
+                <span>
+                  {isMissionCompleted
+                    ? 'Lihat Ringkasan Misi'
+                    : 'Isi Refleksi & Selesaikan Misi'}
+                </span>
+                <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
