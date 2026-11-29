@@ -18,6 +18,11 @@ import type {
   PublicMissionStagePayload,
   StagePassFlags,
 } from '@/lib/missions/workspace-helpers';
+import { getPyodideRunner } from '@/lib/pyodide/pyodide-client';
+import type {
+  PyodideEngineStatus,
+  PythonExecutionResult,
+} from '@/lib/pyodide/types';
 import type {
   RubricEvaluationResult,
   ScaffoldingLevelCode,
@@ -38,6 +43,16 @@ export interface MissionWorkspaceCoordinatorProps {
 
 interface EvaluateApiResponse extends RubricEvaluationResult {
   nextStageUrl?: string;
+  error?: string;
+}
+
+interface CodingSubmitApiResponse {
+  allPassed: boolean;
+  testsPassed: number;
+  testsTotal: number;
+  feedbackMessage: string;
+  source: 'ai' | 'fallback';
+  codingPassed: boolean;
   error?: string;
 }
 
@@ -76,6 +91,14 @@ export function MissionWorkspaceCoordinator({
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('work');
   const [hasUnreadMentor, setHasUnreadMentor] = useState(false);
 
+  // State khusus Tahap 4 (Pyodide Web Worker & CodeMirror 6)
+  const [pyodideStatus, setPyodideStatus] =
+    useState<PyodideEngineStatus>('idle');
+  const [codingResult, setCodingResult] =
+    useState<PythonExecutionResult | null>(null);
+  const [isRunningCode, setIsRunningCode] = useState(false);
+  const [isAnalyzingCode, setIsAnalyzingCode] = useState(false);
+
   const effectiveProgress: StagePassFlags = isStagePassed
     ? {
         ...initialProgress,
@@ -90,6 +113,26 @@ export function MissionWorkspaceCoordinator({
     activeTabRef.current = activeTab;
   }, [activeTab]);
 
+  // Sinkronisasi status mesin Pyodide hanya pada Tahap 4 (Coding)
+  useEffect(() => {
+    if (payload.stage !== 'coding') {
+      return undefined;
+    }
+
+    const runner = getPyodideRunner();
+    const syncTimer = window.setTimeout(() => {
+      setPyodideStatus(runner.getStatus());
+    }, 0);
+    const unsubscribe = runner.subscribeStatus((nextStatus) => {
+      setPyodideStatus(nextStatus);
+    });
+
+    return () => {
+      window.clearTimeout(syncTimer);
+      unsubscribe();
+    };
+  }, [payload.stage]);
+
   // Cleanup stream chat saat unmount atau ganti tahap
   useEffect(() => {
     return () => {
@@ -100,11 +143,19 @@ export function MissionWorkspaceCoordinator({
     };
   }, []);
 
+  // Pada Tahap 4, inisialisasi dari starterCode jika draf server masih kosong
+  const effectiveInitialDraft =
+    payload.stage === 'coding' &&
+    initialDraft.trim().length === 0 &&
+    typeof payload.starterCode === 'string'
+      ? payload.starterCode
+      : initialDraft;
+
   const { text, setText, syncStatus, syncNow } = useDraftAutoSave({
     studentId,
     missionId: payload.missionId,
     stage: payload.stage,
-    initialServerDraft: initialDraft,
+    initialServerDraft: effectiveInitialDraft,
     initialServerUpdatedAt: initialDraftUpdatedAt,
   });
 
@@ -116,13 +167,128 @@ export function MissionWorkspaceCoordinator({
     missionId: payload.missionId,
     stage: payload.stage,
     text,
-    enabled: payload.stage !== 'coding',
+    enabled: !isRunningCode,
   });
 
   function handleTabChange(nextTab: WorkspaceTab) {
     setActiveTab(nextTab);
     if (nextTab === 'mentor') {
       setHasUnreadMentor(false);
+    }
+  }
+
+  function handleResetStarterCode() {
+    if (payload.stage !== 'coding' || typeof payload.starterCode !== 'string') {
+      return;
+    }
+    setText(payload.starterCode);
+    setCodingResult(null);
+  }
+
+  function handleRetryPyodide() {
+    if (payload.stage !== 'coding') {
+      return;
+    }
+    void getPyodideRunner().prefetch();
+  }
+
+  async function handleRunCode() {
+    if (
+      payload.stage !== 'coding' ||
+      text.trim().length === 0 ||
+      isRunningCode ||
+      isAnalyzingCode ||
+      isStreaming
+    ) {
+      return;
+    }
+
+    setIsRunningCode(true);
+    setMentorError(null);
+
+    try {
+      // 1. Pastikan draf kode tersimpan ke server terlebih dahulu
+      await syncNow();
+
+      // 2. Jalankan kode siswa di Pyodide Web Worker (isolasi + Watchdog 4 detik)
+      const runner = getPyodideRunner();
+      const executionResult = await runner.runCode(
+        text,
+        payload.testCases ?? []
+      );
+
+      // 3. Tampilkan hasil terminal & test case secara instan (< 100ms, tanpa menunggu AI)
+      setCodingResult(executionResult);
+      setIsRunningCode(false);
+      setIsAnalyzingCode(true);
+
+      // 4. Kirim hasil eksekusi ke server untuk validasi kontrak, logging, & umpan balik AI Mentor
+      const response = await fetch(
+        `/api/missions/${payload.missionId}/coding/submit`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            code: text,
+            stdout: executionResult.stdout,
+            stderr: executionResult.stderr,
+            errorType: executionResult.errorType,
+            errorMessage: executionResult.errorMessage,
+            errorLine: executionResult.errorLine,
+            timedOut: executionResult.timedOut,
+            executionMs: executionResult.executionMs,
+            testResults: executionResult.testResults,
+          }),
+        }
+      );
+
+      const data = (await response.json()) as Partial<CodingSubmitApiResponse>;
+
+      if (!response.ok) {
+        setMentorError(
+          data.error ??
+            'Hasil pengujian sudah tampil di terminal, tetapi gagal tersinkron ke server. Coba jalankan ulang sebentar lagi.'
+        );
+        return;
+      }
+
+      // 5. Tambahkan umpan balik debugging ke timeline Panel Kanan
+      if (
+        typeof data.feedbackMessage === 'string' &&
+        data.feedbackMessage.trim().length > 0
+      ) {
+        const feedbackText = data.feedbackMessage;
+        setTimeline((prev) => [
+          ...prev,
+          {
+            id: makeClientItemId('coding-feedback'),
+            kind: 'assistant',
+            text: feedbackText,
+            badgeLabel: 'Umpan Balik Koding',
+            createdAt: new Date().toISOString(),
+          },
+        ]);
+
+        // Pada layar mobile, tampilkan titik notifikasi tanpa memaksa pindah tab
+        if (activeTabRef.current !== 'mentor') {
+          setHasUnreadMentor(true);
+        }
+      }
+
+      // 6. Jika lulus 100%, tandai coding_passed & refresh stepper Tahap 4
+      if (data.codingPassed === true) {
+        setIsStagePassed(true);
+        router.refresh();
+      }
+    } catch {
+      setMentorError(
+        'Koneksi ke server terputus saat menyimpan hasil pengujian kode. Kodemu tetap aman tersimpan lokal.'
+      );
+    } finally {
+      setIsRunningCode(false);
+      setIsAnalyzingCode(false);
     }
   }
 
@@ -217,7 +383,12 @@ export function MissionWorkspaceCoordinator({
 
   async function handleSendChat() {
     const trimmedMessage = chatInput.trim();
-    if (trimmedMessage.length === 0 || isStreaming || isEvaluating) {
+    if (
+      trimmedMessage.length === 0 ||
+      isStreaming ||
+      isEvaluating ||
+      isAnalyzingCode
+    ) {
       return;
     }
 
@@ -394,6 +565,15 @@ export function MissionWorkspaceCoordinator({
       onCheckAnswer={() => {
         void handleCheckAnswer();
       }}
+      onRunCode={() => {
+        void handleRunCode();
+      }}
+      onResetStarterCode={handleResetStarterCode}
+      onRetryPyodide={handleRetryPyodide}
+      pyodideStatus={pyodideStatus}
+      codingResult={codingResult}
+      isRunningCode={isRunningCode}
+      isAnalyzingCode={isAnalyzingCode}
       syncStatus={syncStatus}
       hint={hint}
       hintSource={hintSource}
@@ -401,7 +581,9 @@ export function MissionWorkspaceCoordinator({
       isEvaluating={isEvaluating}
       isBusy={isStreaming}
       actionNote={
-        payload.stage !== 'coding' && text.trim().length > 0 && text.trim().length < 5
+        payload.stage !== 'coding' &&
+        text.trim().length > 0 &&
+        text.trim().length < 5
           ? 'Tulis minimal 5 karakter sebelum menekan Cek Jawaban.'
           : null
       }
@@ -421,6 +603,7 @@ export function MissionWorkspaceCoordinator({
       }}
       isStreaming={isStreaming}
       isEvaluating={isEvaluating}
+      isAnalyzingCode={isAnalyzingCode}
       errorMessage={mentorError}
       onDismissError={() => setMentorError(null)}
       isStagePassed={isStagePassed}

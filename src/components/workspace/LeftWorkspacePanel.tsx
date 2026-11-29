@@ -1,12 +1,16 @@
 'use client';
 
-import { CheckCircle2, Loader2 } from 'lucide-react';
+import { CheckCircle2, Loader2, Play } from 'lucide-react';
 
 import { CaseCard } from '@/components/workspace/CaseCard';
 import { StageInputAdapter } from '@/components/workspace/StageInputAdapter';
 import type { AutoHintStatus } from '@/components/workspace/useAutoHint';
 import type { DraftSyncStatus } from '@/components/workspace/useDraftAutoSave';
 import type { PublicMissionStagePayload } from '@/lib/missions/workspace-helpers';
+import type {
+  PyodideEngineStatus,
+  PythonExecutionResult,
+} from '@/lib/pyodide/types';
 
 export interface LeftWorkspacePanelProps {
   payload: PublicMissionStagePayload;
@@ -14,6 +18,13 @@ export interface LeftWorkspacePanelProps {
   onChangeText: (nextValue: string) => void;
   onBlurInput: () => void;
   onCheckAnswer: () => void;
+  onRunCode?: () => void;
+  onResetStarterCode?: () => void;
+  onRetryPyodide?: () => void;
+  pyodideStatus?: PyodideEngineStatus;
+  codingResult?: PythonExecutionResult | null;
+  isRunningCode?: boolean;
+  isAnalyzingCode?: boolean;
   syncStatus: DraftSyncStatus;
   hint: string | null;
   hintSource: 'ai' | 'fallback' | null;
@@ -29,6 +40,13 @@ export function LeftWorkspacePanel({
   onChangeText,
   onBlurInput,
   onCheckAnswer,
+  onRunCode,
+  onResetStarterCode,
+  onRetryPyodide,
+  pyodideStatus = 'idle',
+  codingResult = null,
+  isRunningCode = false,
+  isAnalyzingCode = false,
   syncStatus,
   hint,
   hintSource,
@@ -38,9 +56,16 @@ export function LeftWorkspacePanel({
   actionNote,
 }: LeftWorkspacePanelProps) {
   const isCodingStage = payload.stage === 'coding';
+  const lockedForCoding = isRunningCode || isAnalyzingCode || isBusy;
   const lockedForAi = isEvaluating || isBusy;
+
   const canCheckAnswer =
     !isCodingStage && !lockedForAi && text.trim().length >= 5;
+  const canRunCode =
+    isCodingStage &&
+    !lockedForCoding &&
+    Boolean(onRunCode) &&
+    text.trim().length > 0;
 
   return (
     <div className="flex flex-1 flex-col lg:h-full lg:overflow-hidden">
@@ -60,11 +85,18 @@ export function LeftWorkspacePanel({
             onChange={onChangeText}
             onBlur={onBlurInput}
             onCheckAnswer={onCheckAnswer}
+            onRunCode={onRunCode}
+            onResetStarterCode={onResetStarterCode}
+            onRetryPyodide={onRetryPyodide}
+            pyodideStatus={pyodideStatus}
+            codingResult={codingResult}
+            isRunningCode={isRunningCode}
+            isAnalyzingCode={isAnalyzingCode}
             syncStatus={syncStatus}
             hint={hint}
             hintSource={hintSource}
             hintStatus={hintStatus}
-            disabled={lockedForAi}
+            disabled={isCodingStage ? isRunningCode : lockedForAi}
           />
         </div>
       </div>
@@ -75,7 +107,13 @@ export function LeftWorkspacePanel({
           {actionNote ? (
             <span className="font-medium text-[#0F766E]">{actionNote}</span>
           ) : isCodingStage ? (
-            'Eksekusi kode & unit test otomatis Pyodide akan aktif pada tahap 3C.'
+            <>
+              Tekan{' '}
+              <kbd className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#0F172A]">
+                Ctrl + Enter
+              </kbd>{' '}
+              untuk menjalankan &amp; menguji kode Python lebih cepat.
+            </>
           ) : (
             <>
               Tekan{' '}
@@ -87,24 +125,50 @@ export function LeftWorkspacePanel({
           )}
         </p>
 
-        <button
-          type="button"
-          onClick={onCheckAnswer}
-          disabled={!canCheckAnswer}
-          className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#0F766E] px-5 py-2.5 text-sm font-semibold text-white transition-all duration-150 hover:bg-[#115E59] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
-        >
-          {isEvaluating ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
-              <span>Memproses...</span>
-            </>
-          ) : (
-            <>
-              <CheckCircle2 className="h-4 w-4" strokeWidth={2} />
-              <span>Cek Jawaban</span>
-            </>
-          )}
-        </button>
+        {isCodingStage ? (
+          <button
+            type="button"
+            onClick={onRunCode}
+            disabled={!canRunCode}
+            className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#0F766E] px-5 py-2.5 text-sm font-semibold text-white transition-all duration-150 hover:bg-[#115E59] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
+          >
+            {isRunningCode ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
+                <span>Menjalankan Python...</span>
+              </>
+            ) : isAnalyzingCode ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
+                <span>Menganalisis hasil...</span>
+              </>
+            ) : (
+              <>
+                <Play className="h-4 w-4 fill-current" strokeWidth={2} />
+                <span>Jalankan &amp; Uji Kode</span>
+              </>
+            )}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onCheckAnswer}
+            disabled={!canCheckAnswer}
+            className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#0F766E] px-5 py-2.5 text-sm font-semibold text-white transition-all duration-150 hover:bg-[#115E59] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
+          >
+            {isEvaluating ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
+                <span>Memproses...</span>
+              </>
+            ) : (
+              <>
+                <CheckCircle2 className="h-4 w-4" strokeWidth={2} />
+                <span>Cek Jawaban</span>
+              </>
+            )}
+          </button>
+        )}
       </div>
     </div>
   );

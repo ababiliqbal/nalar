@@ -1,19 +1,26 @@
 'use client';
 
-import type { KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import {
   AlertTriangle,
   Check,
   CloudOff,
-  FileCode2,
+  Code2,
   Loader2,
+  RotateCcw,
   Save,
 } from 'lucide-react';
 
+import { CodingOutputPanel } from '@/components/workspace/CodingOutputPanel';
 import { InlineHintBar } from '@/components/workspace/InlineHintBar';
+import { PythonCodeEditor } from '@/components/workspace/PythonCodeEditor';
 import type { AutoHintStatus } from '@/components/workspace/useAutoHint';
 import type { DraftSyncStatus } from '@/components/workspace/useDraftAutoSave';
 import type { PublicMissionStagePayload } from '@/lib/missions/workspace-helpers';
+import type {
+  PyodideEngineStatus,
+  PythonExecutionResult,
+} from '@/lib/pyodide/types';
 
 export interface StageInputAdapterProps {
   payload: PublicMissionStagePayload;
@@ -21,6 +28,13 @@ export interface StageInputAdapterProps {
   onChange: (nextValue: string) => void;
   onBlur: () => void;
   onCheckAnswer: () => void;
+  onRunCode?: () => void;
+  onResetStarterCode?: () => void;
+  onRetryPyodide?: () => void;
+  pyodideStatus?: PyodideEngineStatus;
+  codingResult?: PythonExecutionResult | null;
+  isRunningCode?: boolean;
+  isAnalyzingCode?: boolean;
   syncStatus: DraftSyncStatus;
   hint: string | null;
   hintSource: 'ai' | 'fallback' | null;
@@ -32,7 +46,7 @@ const STAGE_HEADING: Record<PublicMissionStagePayload['stage'], string> = {
   logic: 'Tahap 1 — Penalaran Logika',
   analysis: 'Tahap 2 — Analisis & Pseudocode',
   evaluation: 'Tahap 3 — Evaluasi Celah Logika (Edge Case)',
-  coding: 'Tahap 4 — Implementasi Python',
+  coding: 'Tahap 4 — Implementasi Kode Python',
 };
 
 const STAGE_PLACEHOLDER: Record<
@@ -52,11 +66,24 @@ const STAGE_PLACEHOLDER: Record<
     'Telusuri skenario kasus ekstrem di atas menggunakan algoritmamu dan jelaskan apa yang terjadi...',
 };
 
-function SyncBadge({ status }: { status: DraftSyncStatus }) {
+function SyncBadge({
+  status,
+  dark = false,
+}: {
+  status: DraftSyncStatus;
+  dark?: boolean;
+}) {
   if (status === 'saving') {
     return (
-      <span className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-[#475569]">
-        <Loader2 className="h-3 w-3 animate-spin text-[#0F766E]" strokeWidth={2} />
+      <span
+        className={`inline-flex items-center gap-1 font-mono text-[11px] font-medium ${
+          dark ? 'text-slate-300' : 'text-[#475569]'
+        }`}
+      >
+        <Loader2
+          className={`h-3 w-3 animate-spin ${dark ? 'text-teal-300' : 'text-[#0F766E]'}`}
+          strokeWidth={2}
+        />
         <span>Menyimpan...</span>
       </span>
     );
@@ -64,7 +91,11 @@ function SyncBadge({ status }: { status: DraftSyncStatus }) {
 
   if (status === 'saved') {
     return (
-      <span className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-[#16A34A]">
+      <span
+        className={`inline-flex items-center gap-1 font-mono text-[11px] font-medium ${
+          dark ? 'text-emerald-300' : 'text-[#16A34A]'
+        }`}
+      >
         <Check className="h-3 w-3" strokeWidth={2.2} />
         <span>Tersimpan</span>
       </span>
@@ -73,7 +104,11 @@ function SyncBadge({ status }: { status: DraftSyncStatus }) {
 
   if (status === 'local') {
     return (
-      <span className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-[#D97706]">
+      <span
+        className={`inline-flex items-center gap-1 font-mono text-[11px] font-medium ${
+          dark ? 'text-amber-300' : 'text-[#D97706]'
+        }`}
+      >
         <Save className="h-3 w-3" strokeWidth={2} />
         <span>Tersimpan lokal</span>
       </span>
@@ -82,7 +117,11 @@ function SyncBadge({ status }: { status: DraftSyncStatus }) {
 
   if (status === 'error') {
     return (
-      <span className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-red-600">
+      <span
+        className={`inline-flex items-center gap-1 font-mono text-[11px] font-medium ${
+          dark ? 'text-red-300' : 'text-red-600'
+        }`}
+      >
         <CloudOff className="h-3 w-3" strokeWidth={2} />
         <span>Tersimpan lokal (gagal sinkron)</span>
       </span>
@@ -92,12 +131,60 @@ function SyncBadge({ status }: { status: DraftSyncStatus }) {
   return null;
 }
 
+function CompactPyodideIndicator({
+  status,
+  isRunning,
+}: {
+  status: PyodideEngineStatus;
+  isRunning: boolean;
+}) {
+  if (isRunning || status === 'running') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-teal-500/20 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-teal-200">
+        <Loader2 className="h-2.5 w-2.5 animate-spin" strokeWidth={2} />
+        <span>Menjalankan</span>
+      </span>
+    );
+  }
+
+  if (status === 'ready') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-emerald-300">
+        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+        <span>Pyodide Siap</span>
+      </span>
+    );
+  }
+
+  if (status === 'error') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-red-500/20 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-red-300">
+        <span>Pyodide Error</span>
+      </span>
+    );
+  }
+
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-amber-200">
+      <Loader2 className="h-2.5 w-2.5 animate-spin" strokeWidth={2} />
+      <span>Memuat Python</span>
+    </span>
+  );
+}
+
 export function StageInputAdapter({
   payload,
   text,
   onChange,
   onBlur,
   onCheckAnswer,
+  onRunCode,
+  onResetStarterCode,
+  onRetryPyodide,
+  pyodideStatus = 'idle',
+  codingResult = null,
+  isRunningCode = false,
+  isAnalyzingCode = false,
   syncStatus,
   hint,
   hintSource,
@@ -105,10 +192,21 @@ export function StageInputAdapter({
   disabled = false,
 }: StageInputAdapterProps) {
   const { stage } = payload;
+  const [confirmingReset, setConfirmingReset] = useState(false);
 
   const lineCount = text.length === 0 ? 0 : text.split('\n').length;
   const counterLabel =
-    stage === 'analysis' ? `${lineCount} baris` : `${text.length} karakter`;
+    stage === 'analysis' || stage === 'coding'
+      ? `${lineCount} baris`
+      : `${text.length} karakter`;
+
+  const hasStarterCode =
+    typeof payload.starterCode === 'string' && payload.starterCode.length > 0;
+  const canResetStarter =
+    hasStarterCode &&
+    Boolean(onResetStarterCode) &&
+    text !== payload.starterCode &&
+    !disabled;
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     // Pintasan Ctrl+Enter / Cmd+Enter -> Cek Jawaban
@@ -163,17 +261,97 @@ export function StageInputAdapter({
 
       {/* Area Input Utama */}
       {stage === 'coding' ? (
-        <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-white p-6 text-center">
-          <div className="mx-auto mb-2.5 flex h-10 w-10 items-center justify-center rounded-xl border border-[#0F766E]/20 bg-[#F0FDFA] text-[#0F766E]">
-            <FileCode2 className="h-5 w-5" strokeWidth={2} />
+        <div className="space-y-4">
+          {/* Kartu Editor CodeMirror 6 */}
+          <div className="overflow-hidden rounded-xl border border-slate-700 bg-[#1E293B] shadow-sm">
+            {/* Toolbar Editor Gelap */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 bg-[#0F172A] px-4 py-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-100">
+                  <Code2 className="h-4 w-4 text-teal-400" strokeWidth={2} />
+                  <span>Editor Python 3</span>
+                </div>
+                <span className="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                  Tab = 4 spasi
+                </span>
+                <CompactPyodideIndicator
+                  status={pyodideStatus}
+                  isRunning={isRunningCode}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <SyncBadge status={syncStatus} dark />
+                <span className="font-mono text-[11px] font-semibold text-slate-400">
+                  {counterLabel}
+                </span>
+
+                {hasStarterCode && onResetStarterCode && (
+                  confirmingReset ? (
+                    <div className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-950/60 px-2 py-1 text-[11px]">
+                      <span className="font-medium text-amber-200">
+                        Reset kode?
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmingReset(false);
+                          onResetStarterCode();
+                        }}
+                        className="cursor-pointer rounded bg-amber-500 px-1.5 py-0.5 font-bold text-slate-950 hover:bg-amber-400"
+                      >
+                        Ya
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmingReset(false)}
+                        className="cursor-pointer rounded border border-slate-600 px-1.5 py-0.5 font-semibold text-slate-200 hover:bg-slate-800"
+                      >
+                        Batal
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!canResetStarter}
+                      onClick={() => setConfirmingReset(true)}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition-colors hover:border-slate-500 hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      <RotateCcw className="h-3 w-3" strokeWidth={2} />
+                      <span>Reset Kode Awal</span>
+                    </button>
+                  )
+                )}
+              </div>
+            </div>
+
+            {/* Editor CodeMirror 6 */}
+            <PythonCodeEditor
+              value={text}
+              onChange={onChange}
+              onBlur={onBlur}
+              onRunCode={onRunCode}
+              errorLine={codingResult?.errorLine ?? null}
+              disabled={disabled}
+            />
+
+            {/* AI Inline Hint Strip (12 detik Auto-Hint tetap aktif) */}
+            <InlineHintBar
+              hint={hint}
+              source={hintSource}
+              status={hintStatus}
+            />
           </div>
-          <p className="text-sm font-semibold text-[#0F172A]">
-            Editor Python CodeMirror 6 &amp; Pyodide Runner akan dipasang pada
-            tahap 3C.
-          </p>
-          <p className="mt-1 text-xs text-[#64748B]">
-            Tahap 1–3 sudah siap digunakan dengan auto-save dan AI Inline Hint.
-          </p>
+
+          {/* Panel Output Terminal & Daftar Status Test Case */}
+          <CodingOutputPanel
+            engineStatus={pyodideStatus}
+            result={codingResult}
+            testCases={payload.testCases ?? []}
+            isRunning={isRunningCode}
+            isAnalyzing={isAnalyzingCode}
+            onRetryEngine={onRetryPyodide}
+          />
         </div>
       ) : (
         <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white focus-within:border-[#0F766E] focus-within:ring-2 focus-within:ring-[#0F766E]/15">

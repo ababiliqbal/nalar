@@ -18,7 +18,21 @@ export type AiInteractionType =
 export type MissionMetricField =
   | 'hint_count'
   | 'chat_count'
-  | 'failed_eval_count';
+  | 'failed_eval_count'
+  | 'coding_attempts_count';
+
+export interface CodeExecutionLogEntry {
+  studentId: string;
+  missionId: 1 | 2 | 3 | 4 | 5;
+  codeSnapshot: string;
+  stdout: string;
+  stderr: string;
+  errorType: string | null;
+  passedTests: number;
+  totalTests: number;
+  allPassed: boolean;
+  executionTimeMs: number;
+}
 
 export interface AiInteractionLogEntry {
   studentId: string;
@@ -48,6 +62,7 @@ interface MetricRow {
   hint_count: number;
   chat_count: number;
   failed_eval_count: number;
+  coding_attempts_count: number;
 }
 
 /**
@@ -91,8 +106,43 @@ export async function logAiInteraction(
 }
 
 /**
- * Menaikkan counter metrik misi (`hint_count`, `chat_count`, atau `failed_eval_count`)
- * pada `public.mission_progress` untuk kebutuhan adaptasi fading scaffolding (FR-07).
+ * Mencatat 1 baris telemetri eksekusi kode Python ke `public.code_execution_logs`.
+ * Gagal tulis tidak pernah memblokir atau melempar error ke siswa.
+ */
+export async function logCodeExecution(
+  entry: CodeExecutionLogEntry
+): Promise<void> {
+  try {
+    const supabase = getSupabaseAdmin();
+    const { error } = await supabase.from('code_execution_logs').insert({
+      student_id: entry.studentId,
+      mission_id: entry.missionId,
+      code_snapshot: entry.codeSnapshot,
+      stdout: entry.stdout,
+      stderr: entry.stderr,
+      error_type: entry.errorType,
+      passed_tests: Math.max(0, Math.round(entry.passedTests)),
+      total_tests: Math.max(0, Math.round(entry.totalTests)),
+      all_passed: entry.allPassed,
+      execution_time_ms: Math.max(0, Math.round(entry.executionTimeMs)),
+    });
+
+    if (error) {
+      console.error(
+        '[telemetry] failed to log code execution',
+        error.message
+      );
+    }
+  } catch (err: unknown) {
+    const safeMessage = err instanceof Error ? err.message : 'Unknown error';
+    console.error('[telemetry] failed to log code execution', safeMessage);
+  }
+}
+
+/**
+ * Menaikkan counter metrik misi (`hint_count`, `chat_count`, `failed_eval_count`,
+ * atau `coding_attempts_count`) pada `public.mission_progress` untuk kebutuhan
+ * adaptasi fading scaffolding (FR-07).
  */
 export async function incrementMissionMetric(
   studentId: string,
@@ -103,7 +153,7 @@ export async function incrementMissionMetric(
     const supabase = getSupabaseAdmin();
     const { data: currentRow, error: readError } = await supabase
       .from('mission_progress')
-      .select('hint_count, chat_count, failed_eval_count')
+      .select('hint_count, chat_count, failed_eval_count, coding_attempts_count')
       .eq('student_id', studentId)
       .eq('mission_id', missionId)
       .maybeSingle<MetricRow>();
