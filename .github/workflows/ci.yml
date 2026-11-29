@@ -1,0 +1,64 @@
+name: Nalar CI Quality Gate
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, Lint, Test, Build & Security Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Python 3.11 (for Mission 1-5 Harness Oracle)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies (deterministic)
+        run: npm ci
+
+      - name: TypeScript strict check
+        run: npx tsc --noEmit
+
+      - name: ESLint check
+        run: npm run lint
+
+      - name: Unit, oracle & full-journey regression tests
+        run: npm run test -- --run
+
+      - name: Production build check
+        run: npm run build
+        env:
+          SUPABASE_URL: https://placeholder.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-service-role-key-not-real
+          SESSION_SECRET: ci-placeholder-session-secret-minimum-32-chars-ok
+          GEMINI_API_KEYS: ci-placeholder-gemini-key-1,ci-placeholder-gemini-key-2
+          GEMINI_MODEL_HINT: gemini-3.5-flash-lite
+          GEMINI_MODEL_MENTOR: gemini-3.5-flash-lite
+          NEXT_PUBLIC_PYODIDE_CDN: https://cdn.jsdelivr.net/pyodide/v0.26.4/full/
+
+      - name: Client bundle secret & answer leak audit
+        run: npm run audit:bundle
+
+      - name: Production dependency vulnerability audit
+        run: npm audit --omit=dev --audit-level=high
