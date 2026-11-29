@@ -21,6 +21,12 @@ import {
 } from '@/lib/services/telemetry.service';
 import { codingSubmitRequestSchema } from '@/lib/validation/schemas';
 
+/**
+ * Next.js 16 (`cacheComponents: true`) otomatis mengunci seluruh Route Handler ke Node.js runtime
+ * dan eksekusi dinamis per permintaan (`runtime` & `dynamic` segment export tidak kompatibel).
+ */
+export const maxDuration = 30;
+
 export async function POST(
   request: Request,
   context: { params: Promise<{ missionId: string }> }

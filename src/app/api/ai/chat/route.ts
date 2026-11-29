@@ -19,6 +19,12 @@ import {
 } from '@/lib/services/telemetry.service';
 import { aiChatRequestSchema } from '@/lib/validation/schemas';
 
+/**
+ * Next.js 16 (`cacheComponents: true`) otomatis mengunci seluruh Route Handler ke Node.js runtime
+ * dan eksekusi dinamis per permintaan (`runtime` & `dynamic` segment export tidak kompatibel).
+ */
+export const maxDuration = 30;
+
 const AI_QUEUE_BUSY_MESSAGE =
   'AI Mentor sedang antre sebentar, coba kirim ulang dalam 15 detik.';
 
@@ -218,6 +224,7 @@ export async function POST(request: Request): Promise<Response> {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-cache, no-transform',
         Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
       },
     });
   } catch (error: unknown) {
