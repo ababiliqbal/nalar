@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-canvas: #F8FAFC;
+  --color-surface: #FFFFFF;
+  --color-borderline: #E2E8F0;
+  --color-primary: #0F766E;
+  --color-primary-hover: #115E59;
+  --color-active: #2563EB;
+  --color-passed: #16A34A;
+  --color-highlight: #D97706;
+  --color-ink-primary: #0F172A;
+  --color-ink-secondary: #475569;
+  --color-ink-muted: #64748B;
+  --color-editor: #1E293B;
+  --color-terminal: #0F172A;
+  --color-chat-ai: #F1F5F9;
+
+  --font-sans: var(--font-plus-jakarta-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  background-color: var(--color-canvas);
+  color: var(--color-ink-primary);
+  font-family: var(--font-sans);
+}
+
+.bg-nalar-dots {
+  background-image: radial-gradient(#CBD5E1 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+@keyframes nalar-caret-blink {
+  0%, 49% {
+    opacity: 1;
+  }
+  50%, 100% {
+    opacity: 0;
+  }
+}
+
+.animate-nalar-caret {
+  animation: nalar-caret-blink 1s step-end infinite;
+}
