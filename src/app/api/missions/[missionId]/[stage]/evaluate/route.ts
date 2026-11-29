@@ -17,6 +17,12 @@ import {
 } from '@/lib/services/telemetry.service';
 import { evaluateStageRequestSchema } from '@/lib/validation/schemas';
 
+/**
+ * Next.js 16 (`cacheComponents: true`) otomatis mengunci seluruh Route Handler ke Node.js runtime
+ * dan eksekusi dinamis per permintaan (`runtime` & `dynamic` segment export tidak kompatibel).
+ */
+export const maxDuration = 30;
+
 const AI_QUEUE_BUSY_MESSAGE =
   'AI Mentor sedang antre sebentar, coba kirim ulang dalam 15 detik.';
 

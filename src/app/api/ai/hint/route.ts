@@ -13,6 +13,12 @@ import {
 } from '@/lib/services/telemetry.service';
 import { aiHintRequestSchema } from '@/lib/validation/schemas';
 
+/**
+ * Next.js 16 (`cacheComponents: true`) otomatis mengunci seluruh Route Handler ke Node.js runtime
+ * dan eksekusi dinamis per permintaan (`runtime` & `dynamic` segment export tidak kompatibel).
+ */
+export const maxDuration = 20;
+
 export async function POST(request: Request): Promise<NextResponse> {
   const session = await getSessionFromCookies();
   if (!session) {
