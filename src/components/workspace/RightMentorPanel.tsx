@@ -6,6 +6,8 @@ import {
   AlertCircle,
   ArrowRight,
   Bot,
+  CheckCircle2,
+  Code2,
   Loader2,
   Lock,
   Send,
@@ -14,11 +16,19 @@ import {
 } from 'lucide-react';
 
 import { EvaluationResultCard } from '@/components/workspace/EvaluationResultCard';
+import {
+  ReflectionCompletionCard,
+  type MissionCompletionPayload,
+} from '@/components/workspace/ReflectionCompletionCard';
 import { SafeMentorMarkdown } from '@/components/workspace/SafeMentorMarkdown';
 import { SCAFFOLDING_LEVELS } from '@/lib/constants/levels';
 import type { MentorTimelineItem } from '@/lib/missions/mentor-timeline';
 import { STAGE_META } from '@/lib/missions/workspace-helpers';
-import type { MissionStage, ScaffoldingLevelCode } from '@/lib/types/domain';
+import type {
+  MissionStage,
+  MissionStatus,
+  ScaffoldingLevelCode,
+} from '@/lib/types/domain';
 
 export interface RightMentorPanelProps {
   missionId: 1 | 2 | 3 | 4 | 5;
@@ -30,10 +40,18 @@ export interface RightMentorPanelProps {
   onSendChat: () => void;
   isStreaming: boolean;
   isEvaluating: boolean;
+  isAnalyzingCode?: boolean;
   errorMessage: string | null;
   onDismissError: () => void;
   isStagePassed: boolean;
   nextStageUrl: string | null;
+  missionStatus?: MissionStatus;
+  reflectionQuestion?: string;
+  savedReflection?: string;
+  completionResult?: MissionCompletionPayload | null;
+  isCompletingMission?: boolean;
+  completionError?: string | null;
+  onSubmitReflection?: (reflectionText: string) => void;
 }
 
 const WELCOME_BY_LEVEL: Record<ScaffoldingLevelCode, string> = {
@@ -55,10 +73,18 @@ export function RightMentorPanel({
   onSendChat,
   isStreaming,
   isEvaluating,
+  isAnalyzingCode = false,
   errorMessage,
   onDismissError,
   isStagePassed,
   nextStageUrl,
+  missionStatus = 'active',
+  reflectionQuestion = '',
+  savedReflection = '',
+  completionResult = null,
+  isCompletingMission = false,
+  completionError = null,
+  onSubmitReflection,
 }: RightMentorPanelProps) {
   const feedContainerRef = useRef<HTMLDivElement | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
@@ -67,9 +93,9 @@ export function RightMentorPanel({
 
   const stageMeta = STAGE_META[stage];
   const levelConfig = SCAFFOLDING_LEVELS[currentLevel];
-  const isBusy = isStreaming || isEvaluating;
+  const isBusy = isStreaming || isEvaluating || isAnalyzingCode;
   const canSend = !isBusy && chatInput.trim().length > 0;
-  const showStageGateBar = stage !== 'coding';
+  const isCodingStage = stage === 'coding';
 
   function handleFeedScroll() {
     const container = feedContainerRef.current;
@@ -124,6 +150,11 @@ export function RightMentorPanel({
           <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-[#FFFBEB] px-2.5 py-0.5 text-[11px] font-semibold text-[#D97706]">
             <Loader2 className="h-3 w-3 animate-spin" strokeWidth={2} />
             <span>Mengevaluasi jawaban...</span>
+          </span>
+        ) : isAnalyzingCode ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-[#FFFBEB] px-2.5 py-0.5 text-[11px] font-semibold text-[#D97706]">
+            <Loader2 className="h-3 w-3 animate-spin" strokeWidth={2} />
+            <span>Menganalisis hasil kode...</span>
           </span>
         ) : isStreaming ? (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#0F766E]/25 bg-[#F0FDFA] px-2.5 py-0.5 text-[11px] font-semibold text-[#0F766E]">
@@ -181,12 +212,29 @@ export function RightMentorPanel({
               );
             }
 
+            const isCodingFeedbackCard = Boolean(item.badgeLabel);
+
             return (
               <div key={item.id} className="flex justify-start">
-                <div className="max-w-[90%] rounded-2xl rounded-tl-sm border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-[#0F172A]">
-                  <div className="mb-1 flex items-center gap-1.5 text-[11px] font-bold text-[#0F766E]">
-                    <Sparkles className="h-3 w-3" strokeWidth={2} />
-                    <span>AI Mentor</span>
+                <div
+                  className={`max-w-[90%] rounded-2xl rounded-tl-sm border px-4 py-3 text-[#0F172A] ${
+                    isCodingFeedbackCard
+                      ? 'border-[#0F766E]/25 bg-[#F0FDFA]/65'
+                      : 'border-[#E2E8F0] bg-[#F8FAFC]'
+                  }`}
+                >
+                  <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold text-[#0F766E]">
+                    {isCodingFeedbackCard ? (
+                      <>
+                        <Code2 className="h-3.5 w-3.5" strokeWidth={2} />
+                        <span>{item.badgeLabel}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="h-3 w-3" strokeWidth={2} />
+                        <span>AI Mentor</span>
+                      </>
+                    )}
                   </div>
                   {item.text.length > 0 ? (
                     <SafeMentorMarkdown text={item.text} />
@@ -283,8 +331,46 @@ export function RightMentorPanel({
         </div>
       </form>
 
-      {/* Stage Gate Footer Bar (Tahap 1–3) */}
-      {showStageGateBar && (
+      {/* Stage Gate Footer Bar (Tahap 1–3) & Kartu Refleksi/Penyelesaian Tahap 4 */}
+      {isCodingStage ? (
+        isStagePassed && onSubmitReflection ? (
+          <div className="max-h-[58%] shrink-0 overflow-y-auto border-t border-[#16A34A]/25 bg-[#F0FDF4]/60 p-3.5 sm:p-4">
+            <ReflectionCompletionCard
+              missionId={missionId}
+              reflectionQuestion={reflectionQuestion}
+              currentLevel={currentLevel}
+              isCompleted={missionStatus === 'completed'}
+              savedReflection={savedReflection}
+              completionResult={completionResult}
+              isSubmitting={isCompletingMission}
+              errorMessage={completionError}
+              onSubmitReflection={onSubmitReflection}
+            />
+          </div>
+        ) : (
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] bg-[#F8FAFC] px-5 py-3">
+            {isStagePassed ? (
+              <p className="inline-flex items-center gap-2 text-xs font-semibold text-[#15803D]">
+                <CheckCircle2
+                  className="h-4 w-4 shrink-0 text-[#16A34A]"
+                  strokeWidth={2.2}
+                />
+                <span>Semua test lulus! Siap mengisi refleksi akhir misi</span>
+              </p>
+            ) : (
+              <p className="inline-flex items-center gap-2 text-xs font-medium text-[#475569]">
+                <Lock
+                  className="h-3.5 w-3.5 shrink-0 text-[#64748B]"
+                  strokeWidth={2}
+                />
+                <span>
+                  Luluskan seluruh unit test untuk membuka refleksi akhir misi
+                </span>
+              </p>
+            )}
+          </div>
+        )
+      ) : (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] bg-[#F8FAFC] px-5 py-3">
           <p className="text-xs font-medium text-[#475569]">
             {isStagePassed

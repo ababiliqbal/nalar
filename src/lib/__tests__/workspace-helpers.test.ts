@@ -33,7 +33,7 @@ describe('workspace-helpers.ts — Validasi Params, DTO Aman, & Stepper State', 
   });
 
   describe('buildPublicStagePayload', () => {
-    it('membuang rubricCriteria, staticHints, dan testCases pada seluruh misi & tahap', () => {
+    it('membuang rubricCriteria dan staticHints pada seluruh misi & tahap, serta menyertakan testCases khusus tahap coding', () => {
       for (const mission of MISSIONS) {
         for (const stage of STAGE_ORDER) {
           const payload = buildPublicStagePayload(mission, stage);
@@ -46,7 +46,6 @@ describe('workspace-helpers.ts — Validasi Params, DTO Aman, & Stepper State', 
           const rawRecord = payload as unknown as Record<string, unknown>;
           expect('rubricCriteria' in rawRecord).toBe(false);
           expect('staticHints' in rawRecord).toBe(false);
-          expect('testCases' in rawRecord).toBe(false);
           expect('stages' in rawRecord).toBe(false);
 
           if (stage === 'evaluation') {
@@ -59,8 +58,10 @@ describe('workspace-helpers.ts — Validasi Params, DTO Aman, & Stepper State', 
 
           if (stage === 'coding') {
             expect(payload.starterCode).toBe(mission.stages.coding.starterCode);
+            expect(payload.testCases).toEqual(mission.stages.coding.testCases);
           } else {
             expect(payload.starterCode).toBeUndefined();
+            expect('testCases' in rawRecord).toBe(false);
           }
         }
       }

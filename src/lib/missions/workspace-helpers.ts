@@ -1,4 +1,8 @@
-import type { MissionDefinition, MissionStage } from '@/lib/types/domain';
+import type {
+  MissionDefinition,
+  MissionStage,
+  PythonTestCase,
+} from '@/lib/types/domain';
 
 export const STAGE_ORDER = [
   'logic',
@@ -63,6 +67,7 @@ export interface PublicMissionStagePayload {
   stagePrompt: string;
   edgeCaseScenario?: string;
   starterCode?: string;
+  testCases?: PythonTestCase[];
   reflectionQuestion: string;
 }
 
@@ -117,7 +122,8 @@ export function parseMissionRouteParams(
 
 /**
  * Memproyeksikan hanya field publik aman ke Client Component / RSC payload.
- * Sengaja membuang `rubricCriteria`, `staticHints`, dan `testCases`.
+ * Sengaja membuang `rubricCriteria` dan `staticHints` pada seluruh tahap.
+ * Pada tahap `coding`, menyertakan `starterCode` dan `testCases` untuk Pyodide runner klien.
  */
 export function buildPublicStagePayload(
   mission: MissionDefinition,
@@ -140,6 +146,9 @@ export function buildPublicStagePayload(
 
   if (stage === 'coding') {
     basePayload.starterCode = mission.stages.coding.starterCode;
+    basePayload.testCases = mission.stages.coding.testCases.map((tc) => ({
+      ...tc,
+    }));
   }
 
   return basePayload;

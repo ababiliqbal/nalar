@@ -7,6 +7,7 @@ export type MentorTimelineItem =
       kind: 'assistant';
       text: string;
       isStreaming?: boolean;
+      badgeLabel?: string;
       createdAt: string;
     }
   | {
@@ -128,9 +129,10 @@ export function mapInteractionLogsToTimeline(
       row.response_text.trim().length > 0
     ) {
       timeline.push({
-        id: `${row.id}:assistant`,
+        id: `${row.id}:coding_feedback`,
         kind: 'assistant',
         text: row.response_text,
+        badgeLabel: 'Umpan Balik Koding',
         createdAt,
       });
     }

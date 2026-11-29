@@ -113,10 +113,65 @@ export const stageDraftUpdateSchema = z.object({
     .max(10000, 'Draf maksimal 10.000 karakter'),
 });
 
+export const pythonErrorTypeSchema = z
+  .enum([
+    'SyntaxError',
+    'IndentationError',
+    'NameError',
+    'TypeError',
+    'ValueError',
+    'IndexError',
+    'ZeroDivisionError',
+    'AssertionError',
+    'TimeoutError',
+    'RuntimeError',
+  ])
+  .nullable();
+
+export const pythonTestCaseResultSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  label: z.string().trim().min(1).max(200),
+  isEdgeCase: z.boolean(),
+  passed: z.boolean(),
+  errorMessage: z.string().max(1000).nullable(),
+});
+
+export const codingSubmitRequestSchema = z.object({
+  code: z
+    .string({ error: 'Kode Python wajib berupa teks' })
+    .min(1, 'Kode Python tidak boleh kosong')
+    .max(10000, 'Kode Python maksimal 10.000 karakter'),
+  stdout: z.string().max(20000, 'Stdout melebihi batas maksimal 20.000 karakter'),
+  stderr: z.string().max(10000, 'Stderr melebihi batas maksimal 10.000 karakter'),
+  errorType: pythonErrorTypeSchema,
+  errorMessage: z.string().max(2000).nullable(),
+  errorLine: z.number().int().min(1).max(10000).nullable(),
+  timedOut: z.boolean(),
+  executionMs: z
+    .number({ error: 'Durasi eksekusi harus berupa angka' })
+    .min(0, 'Durasi eksekusi tidak boleh negatif')
+    .max(60000, 'Durasi eksekusi melebihi batas wajar'),
+  testResults: z.array(pythonTestCaseResultSchema).max(30),
+});
+
+export const completeMissionRequestSchema = z.object({
+  reflectionText: z
+    .string({ error: 'Refleksi wajib berupa teks' })
+    .trim()
+    .min(15, 'Tuliskan refleksi singkat minimal 15 karakter ya.')
+    .max(1500, 'Refleksi maksimal 1.500 karakter'),
+});
+
 export type AiHintRequestInput = z.infer<typeof aiHintRequestSchema>;
 export type AiChatRequestInput = z.infer<typeof aiChatRequestSchema>;
 export type EvaluateStageRequestInput = z.infer<
   typeof evaluateStageRequestSchema
 >;
 export type StageDraftUpdateInput = z.infer<typeof stageDraftUpdateSchema>;
+export type CodingSubmitRequestInput = z.infer<
+  typeof codingSubmitRequestSchema
+>;
+export type CompleteMissionRequestInput = z.infer<
+  typeof completeMissionRequestSchema
+>;
 

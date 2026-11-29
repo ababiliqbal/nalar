@@ -152,6 +152,8 @@ async function MissionWorkspaceLoader({
       initialTimeline={initialTimeline}
       initialIsStagePassed={initialIsStagePassed}
       initialNextStageUrl={initialNextStageUrl}
+      initialMissionStatus={access.progress.status}
+      initialReflectionText={access.progress.reflection_text ?? ''}
       notice={notice}
     />
   );
