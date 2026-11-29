@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type KeyboardEvent } from 'react';
+import dynamic from 'next/dynamic';
 import {
   AlertTriangle,
   Check,
@@ -11,9 +12,7 @@ import {
   Save,
 } from 'lucide-react';
 
-import { CodingOutputPanel } from '@/components/workspace/CodingOutputPanel';
 import { InlineHintBar } from '@/components/workspace/InlineHintBar';
-import { PythonCodeEditor } from '@/components/workspace/PythonCodeEditor';
 import type { AutoHintStatus } from '@/components/workspace/useAutoHint';
 import type { DraftSyncStatus } from '@/components/workspace/useDraftAutoSave';
 import type { PublicMissionStagePayload } from '@/lib/missions/workspace-helpers';
@@ -21,6 +20,62 @@ import type {
   PyodideEngineStatus,
   PythonExecutionResult,
 } from '@/lib/pyodide/types';
+
+function PythonEditorSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-label="Memuat editor Python"
+      className="flex h-[320px] flex-col justify-between bg-[#1E293B] p-4 animate-pulse"
+    >
+      <div className="space-y-3">
+        <div className="h-3.5 w-2/5 rounded bg-slate-700/80" />
+        <div className="h-3.5 w-3/5 rounded bg-slate-700/60" />
+        <div className="h-3.5 w-1/2 rounded bg-slate-700/60" />
+        <div className="h-3.5 w-1/3 rounded bg-slate-700/50" />
+      </div>
+      <div className="font-mono text-xs text-slate-400">
+        Menyiapkan editor Python CodeMirror 6...
+      </div>
+    </div>
+  );
+}
+
+function CodingOutputSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-label="Memuat panel output terminal"
+      className="h-[220px] rounded-xl border border-[#E2E8F0] bg-white p-4 animate-pulse"
+    >
+      <div className="h-4 w-48 rounded bg-slate-200" />
+      <div className="mt-3 h-24 rounded-xl bg-slate-900/15" />
+      <div className="mt-3 h-8 rounded-lg bg-slate-100" />
+    </div>
+  );
+}
+
+const DynamicPythonCodeEditor = dynamic(
+  () =>
+    import('@/components/workspace/PythonCodeEditor').then(
+      (mod) => mod.PythonCodeEditor
+    ),
+  {
+    ssr: false,
+    loading: () => <PythonEditorSkeleton />,
+  }
+);
+
+const DynamicCodingOutputPanel = dynamic(
+  () =>
+    import('@/components/workspace/CodingOutputPanel').then(
+      (mod) => mod.CodingOutputPanel
+    ),
+  {
+    ssr: false,
+    loading: () => <CodingOutputSkeleton />,
+  }
+);
 
 export interface StageInputAdapterProps {
   payload: PublicMissionStagePayload;
@@ -317,8 +372,8 @@ export function StageInputAdapter({
               </div>
             </div>
 
-            {/* Editor CodeMirror 6 */}
-            <PythonCodeEditor
+            {/* Editor CodeMirror 6 (lazy-loaded khusus Tahap 4) */}
+            <DynamicPythonCodeEditor
               value={text}
               onChange={onChange}
               onBlur={onBlur}
@@ -335,8 +390,8 @@ export function StageInputAdapter({
             />
           </div>
 
-          {/* Panel Output Terminal & Daftar Status Test Case */}
-          <CodingOutputPanel
+          {/* Panel Output Terminal & Daftar Status Test Case (lazy-loaded khusus Tahap 4) */}
+          <DynamicCodingOutputPanel
             engineStatus={pyodideStatus}
             result={codingResult}
             testCases={payload.testCases ?? []}
