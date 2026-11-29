@@ -21,6 +21,8 @@ export const mission2: MissionDefinition = {
     logic: {
       prompt:
         'Tentukan status kelulusan untuk dua siswa berikut beserta alasan langkah demi langkah: (1) Rani dengan nilai 82, kehadiran 68%, dan memiliki surat izin resmi; (2) Bima dengan nilai 70, kehadiran 90%, tanpa surat izin.',
+      inputPlaceholder:
+        'Uraikan langkah pengecekan nilai dan presensi secara terpisah untuk Rani dan Bima, lalu tuliskan status akhir masing-masing...',
       rubricCriteria: [
         'Menggunakan pengecekan nilai >= 75 sebagai pemisah kelompok keputusan utama sebelum mengecek kehadiran.',
         'Menyimpulkan status Rani adalah "Lulus Bersyarat" karena nilai >= 75, kehadiran >= 60%, dan memiliki surat izin resmi.',
@@ -39,6 +41,21 @@ export const mission2: MissionDefinition = {
     analysis: {
       prompt:
         'Tuliskan pseudocode percabangan bertingkat (nested if) dengan INPUT nilai, kehadiran, ada_surat_izin. Pisahkan blok utama nilai >= 75 dan ELSE, lalu tuliskan sub-percabangan kehadiran dan operator logika AND di dalam masing-masing blok.',
+      inputPlaceholder: [
+        'INPUT nilai, kehadiran, ada_surat_izin',
+        'IF <syarat_nilai_utama> THEN',
+        '    IF <syarat_kehadiran_tinggi> THEN',
+        '        OUTPUT <status_1>',
+        '    ELSE IF <syarat_kehadiran_dan_surat_izin> THEN',
+        '        OUTPUT <status_2>',
+        '    ELSE',
+        '        OUTPUT <status_3>',
+        'ELSE',
+        '    IF <syarat_kehadiran_lanjutan> THEN',
+        '        OUTPUT <status_4>',
+        '    ELSE',
+        '        OUTPUT <status_5>',
+      ].join('\n'),
       rubricCriteria: [
         'Menyusun percabangan luar yang membagi kasus nilai >= 75 dan ELSE (nilai < 75).',
         'Di dalam blok nilai >= 75, menuliskan tiga sub-cabang lengkap: kehadiran >= 80 ("Lulus"), kehadiran >= 60 AND ada_surat_izin ("Lulus Bersyarat"), dan ELSE ("Tidak Lulus (Kehadiran Kurang)").',
@@ -59,6 +76,8 @@ export const mission2: MissionDefinition = {
         'Uji pseudocode-mu pada tiga kasus batas berikut: (a) nilai = 75, kehadiran = 80, ada_surat_izin = False; (b) nilai = 85, kehadiran = 59, ada_surat_izin = True; (c) nilai = 74, kehadiran = 100, ada_surat_izin = True.',
       prompt:
         'Telusuri hasil ketiga kasus batas di atas berdasarkan pseudocode-mu! Jelaskan status akhir masing-masing serta mengapa pemilihan operator >= dibanding > sangat krusial pada nilai batas 75, 80, dan 60.',
+      inputPlaceholder:
+        'Telusuri hasil kasus (a), (b), dan (c) berdasarkan pseudocode-mu, lalu jelaskan dampak perbedaan operator perbandingan pada angka batas...',
       rubricCriteria: [
         'Menentukan hasil kasus (a) = "Lulus" dan menjelaskan bahwa batas 75 dan 80 termasuk syarat lulus karena memakai operator >=.',
         'Menentukan hasil kasus (b) = "Tidak Lulus (Kehadiran Kurang)" karena kehadiran 59 berada di bawah batas 60 meskipun memiliki surat izin.',
@@ -148,6 +167,22 @@ export const mission2: MissionDefinition = {
           isEdgeCase: true,
           harnessCode:
             'assert cek_kelulusan(74, 100, True) == "Remedial", "Nilai 74 kurang dari 75 tetapi kehadiran 100 seharusnya menghasilkan Remedial"',
+          expectedOutput: 'Remedial',
+        },
+        {
+          id: 'm2-t9',
+          label: 'Batas tepat kehadiran 60% dengan surat izin resmi',
+          isEdgeCase: true,
+          harnessCode:
+            'assert cek_kelulusan(75, 60, True) == "Lulus Bersyarat", "Batas tepat nilai 75 dan kehadiran 60 dengan surat izin seharusnya menghasilkan Lulus Bersyarat (periksa operator >= 60)"',
+          expectedOutput: 'Lulus Bersyarat',
+        },
+        {
+          id: 'm2-t10',
+          label: 'Batas tepat kehadiran 80% pada cabang Remedial (nilai < 75)',
+          isEdgeCase: true,
+          harnessCode:
+            'assert cek_kelulusan(74, 80, False) == "Remedial", "Nilai 74 dengan kehadiran tepat 80 seharusnya menghasilkan Remedial (periksa operator >= 80)"',
           expectedOutput: 'Remedial',
         },
       ],

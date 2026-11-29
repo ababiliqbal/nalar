@@ -1,4 +1,4 @@
-export const HINT_IDLE_MS = 12_000;
+export const HINT_IDLE_MS = 6_000;
 export const HINT_MIN_LENGTH = 20;
 export const HINT_MIN_DELTA_CHARS = 25;
 export const HINT_COOLDOWN_MS = 35_000;
@@ -76,7 +76,7 @@ export function computeChangedChars(
 }
 
 /**
- * Menentukan apakah Auto-Hint layak dipicu setelah masa idle 12 detik berakhir
+ * Menentukan apakah Auto-Hint layak dipicu setelah masa idle 6 detik berakhir
  * (Algoritma 2 SDD Bagian 4.2).
  */
 export function shouldTriggerAutoHint(

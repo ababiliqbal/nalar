@@ -19,6 +19,8 @@ export const mission3: MissionDefinition = {
     logic: {
       prompt:
         'Misalkan Loket 1 memiliki pesanan ["paket_berat", "minuman"] dan Loket 2 memiliki pesanan ["snack", "snack", "paket_berat"]. Jelaskan pola proses yang berulang untuk menghitung total waktu layanan seluruh loket agar tetap bisa dipakai walau jumlah loket bertambah menjadi 10 atau 50 loket!',
+      inputPlaceholder:
+        'Jelaskan pola pengulangan dua tingkat (antar-loket dan antar-pesanan), peran variabel penjumlah total waktu, serta hasil hitungan contoh kedua loket...',
       rubricCriteria: [
         'Mengenali pola pengulangan dua tingkat: berpindah dari satu loket ke loket lain, lalu memproses setiap pesanan di dalam loket tersebut.',
         'Menyebutkan perlunya wadah penjumlah (akumulator total waktu) yang dimulai dari 0 dan terus ditambahkan.',
@@ -37,6 +39,16 @@ export const mission3: MissionDefinition = {
     analysis: {
       prompt:
         'Susun pseudocode menggunakan perulangan bersarang (nested loop) untuk menghitung total_waktu dari daftar_loket: loop luar menelusuri setiap loket, loop dalam menelusuri setiap pesanan pada loket tersebut, diikuti percabangan penambah durasi.',
+      inputPlaceholder: [
+        'INPUT daftar_loket',
+        'SET total_waktu = 0',
+        'FOR setiap loket IN daftar_loket',
+        '    FOR setiap pesanan IN loket',
+        '        IF <cek_jenis_pesanan> THEN',
+        '            <tambahkan durasi ke total_waktu>',
+        '        ...',
+        'OUTPUT total_waktu',
+      ].join('\n'),
       rubricCriteria: [
         'Menginisialisasi variabel total_waktu = 0 sebelum loop luar dimulai.',
         'Menuliskan loop luar untuk mengiterasi setiap loket di dalam daftar_loket.',
@@ -57,6 +69,8 @@ export const mission3: MissionDefinition = {
         'Uji pseudocode-mu terhadap tiga kasus ekstrem berikut: (a) loket kosong di tengah antrean [["paket_berat"], [], ["minuman"]]; (b) seluruh loket kosong [] atau [[], []]; (c) terdapat pesanan tidak dikenal [["snack", "kopi_susu"]].',
       prompt:
         'Telusuri jalannya nested loop milikmu pada ketiga kasus ekstrem di atas! Berapa hasil masing-masing dan mengapa algoritma tidak mengalami error saat menjumpai loket kosong []?',
+      inputPlaceholder:
+        'Telusuri jalannya loop luar dan loop dalam pada kasus (a), (b), dan (c), lalu jelaskan mengapa loket kosong [] aman dilewati tanpa error...',
       rubricCriteria: [
         'Menjelaskan bahwa saat menemui loket kosong [], loop dalam langsung dilewati (0 iterasi) dan lanjut ke loket berikutnya sehingga kasus (a) menghasilkan 5 menit.',
         'Menjelaskan bahwa saat daftar_loket kosong atau semua loket kosong, nilai total_waktu tetap 0 tanpa error.',

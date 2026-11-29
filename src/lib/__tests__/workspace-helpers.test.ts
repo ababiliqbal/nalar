@@ -59,12 +59,42 @@ describe('workspace-helpers.ts — Validasi Params, DTO Aman, & Stepper State', 
           if (stage === 'coding') {
             expect(payload.starterCode).toBe(mission.stages.coding.starterCode);
             expect(payload.testCases).toEqual(mission.stages.coding.testCases);
+            expect(payload.inputPlaceholder).toBeUndefined();
           } else {
             expect(payload.starterCode).toBeUndefined();
             expect('testCases' in rawRecord).toBe(false);
+            expect(payload.inputPlaceholder).toBe(
+              mission.stages[stage].inputPlaceholder
+            );
+            expect(payload.inputPlaceholder?.trim().length).toBeGreaterThan(0);
           }
         }
       }
+    });
+
+    it('seluruh 5 misi memiliki inputPlaceholder non-kosong pada tahap logic/analysis/evaluation dan unik pada tahap analysis', () => {
+      const textStages = ['logic', 'analysis', 'evaluation'] as const;
+      const analysisPlaceholders: string[] = [];
+
+      for (const mission of MISSIONS) {
+        for (const stage of textStages) {
+          const placeholder = mission.stages[stage].inputPlaceholder.trim();
+          expect(placeholder.length).toBeGreaterThan(0);
+
+          const payload = buildPublicStagePayload(mission, stage);
+          expect(payload.inputPlaceholder).toBe(
+            mission.stages[stage].inputPlaceholder
+          );
+          expect(JSON.stringify(payload)).not.toContain('rubricCriteria');
+          expect(JSON.stringify(payload)).not.toContain('staticHints');
+        }
+
+        analysisPlaceholders.push(
+          mission.stages.analysis.inputPlaceholder.trim()
+        );
+      }
+
+      expect(new Set(analysisPlaceholders).size).toBe(5);
     });
   });
 

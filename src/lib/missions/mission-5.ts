@@ -39,6 +39,8 @@ export const mission5: MissionDefinition = {
     logic: {
       prompt:
         'Seorang member koperasi membeli 3 barang seharga Rp40.000, Rp35.000, dan Rp25.000. Hitung secara runtut berapa subtotalnya, diskon apa saja yang berlaku (termasuk alasan mengapa batas Rp100.000 berhak mendapat diskon), serta total akhir yang harus dibayar!',
+      inputPlaceholder:
+        'Hitung subtotal ketiga barang secara runtut, jelaskan diskon mana saja yang berlaku untuk pembeli tersebut, lalu tuliskan total bayar akhirnya...',
       rubricCriteria: [
         'Menghitung subtotal dengan benar dari penjumlahan seluruh barang (40.000 + 35.000 + 25.000 = 100.000).',
         'Menjelaskan bahwa subtotal tepat Rp100.000 memenuhi syarat diskon belanja 10% (Rp10.000).',
@@ -57,6 +59,18 @@ export const mission5: MissionDefinition = {
     analysis: {
       prompt:
         'Tuliskan pseudocode yang benar dan bersih untuk fungsi hitung_total_bayar(daftar_harga, is_member), mulai dari pengecekan daftar kosong, perulangan hitung subtotal, dua pemeriksaan diskon independen, hingga perhitungan hasil akhir.',
+      inputPlaceholder: [
+        '# Rancangan perbaikan 3 bug & pseudocode kasir:',
+        'Bug 1 (Sintaks): ...',
+        'Bug 2 (Kondisi batas): ...',
+        'Bug 3 (Rumus): ...',
+        '',
+        'INPUT daftar_harga, is_member',
+        'IF <daftar kosong> THEN RETURN ...',
+        'SET subtotal = 0',
+        'FOR setiap harga IN daftar_harga',
+        '    ...',
+      ].join('\n'),
       rubricCriteria: [
         'Menangani kondisi awal daftar_harga kosong dengan langsung mengembalikan 0.',
         'Menggunakan perulangan untuk menjumlahkan setiap harga ke dalam variabel subtotal.',
@@ -77,6 +91,8 @@ export const mission5: MissionDefinition = {
         'Amati draf kode ber-bug pada narasi kasus di atas dan telusuri perilakunya pada kasus batas tepat subtotal == 100000 (contoh: daftar_harga = [60000, 40000], is_member = False).',
       prompt:
         'Identifikasi minimal 3 kesalahan (gabungan bug sintaks dan bug logika) pada draf kode kasir di narasi kasus! Jelaskan dampak tiap kesalahan saat program dijalankan, khususnya pada kasus batas subtotal == 100000.',
+      inputPlaceholder:
+        'Daftarkan 3 kesalahan (sintaks dan logika) pada draf kode panitia, jelaskan dampaknya saat dijalankan, lalu telusuri hasil yang seharusnya pada kasus batas...',
       rubricCriteria: [
         'Mengidentifikasi bug sintaks pada baris pengecekan daftar kosong (kurang tanda titik dua ":" di akhir pernyataan if).',
         'Mengidentifikasi bug logika perbandingan pada batas 100000 (memakai > yang seharusnya >=, sehingga subtotal tepat 100000 gagal mendapat diskon 10%).',

@@ -56,7 +56,7 @@ export function useAutoHint({
       return undefined;
     }
 
-    // 2. Jadwalkan debounce idle 12.000 ms (Algoritma 2 SDD)
+    // 2. Jadwalkan debounce idle 6.000 ms (Algoritma 2 SDD)
     const timerId = window.setTimeout(() => {
       const decision = shouldTriggerAutoHint({
         text,

@@ -65,6 +65,7 @@ export interface PublicMissionStagePayload {
   caseNarrative: string;
   stage: MissionStage;
   stagePrompt: string;
+  inputPlaceholder?: string;
   edgeCaseScenario?: string;
   starterCode?: string;
   testCases?: PythonTestCase[];
@@ -139,6 +140,10 @@ export function buildPublicStagePayload(
     stagePrompt: mission.stages[stage].prompt,
     reflectionQuestion: mission.reflectionQuestion,
   };
+
+  if (stage !== 'coding') {
+    basePayload.inputPlaceholder = mission.stages[stage].inputPlaceholder;
+  }
 
   if (stage === 'evaluation') {
     basePayload.edgeCaseScenario = mission.stages.evaluation.edgeCaseScenario;

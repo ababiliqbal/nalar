@@ -49,21 +49,13 @@ const STAGE_HEADING: Record<PublicMissionStagePayload['stage'], string> = {
   coding: 'Tahap 4 — Implementasi Kode Python',
 };
 
-const STAGE_PLACEHOLDER: Record<
+const GENERIC_FALLBACK_PLACEHOLDER: Record<
   Exclude<PublicMissionStagePayload['stage'], 'coding'>,
   string
 > = {
-  logic:
-    'Jelaskan langkah berpikir dan alasanmu dengan bahasa sehari-hari yang runtut di sini...',
-  analysis: [
-    'INPUT ...',
-    'IF kondisi_utama THEN',
-    '    OUTPUT ...',
-    'ELSE',
-    '    OUTPUT ...',
-  ].join('\n'),
-  evaluation:
-    'Telusuri skenario kasus ekstrem di atas menggunakan algoritmamu dan jelaskan apa yang terjadi...',
+  logic: 'Tuliskan penalaranmu dengan bahasa sehari-hari yang runtut di sini...',
+  analysis: 'Tuliskan langkah pseudocode terstruktur di sini...',
+  evaluation: 'Tuliskan hasil penelusuran kasus batas dan analisismu di sini...',
 };
 
 function SyncBadge({
@@ -335,7 +327,7 @@ export function StageInputAdapter({
               disabled={disabled}
             />
 
-            {/* AI Inline Hint Strip (12 detik Auto-Hint tetap aktif) */}
+            {/* AI Inline Hint Strip (6 detik Auto-Hint tetap aktif) */}
             <InlineHintBar
               hint={hint}
               source={hintSource}
@@ -389,7 +381,9 @@ export function StageInputAdapter({
             onKeyDown={handleKeyDown}
             disabled={disabled}
             spellCheck={stage !== 'analysis'}
-            placeholder={STAGE_PLACEHOLDER[stage]}
+            placeholder={
+              payload.inputPlaceholder ?? GENERIC_FALLBACK_PLACEHOLDER[stage]
+            }
             className={`block w-full resize-y bg-white px-4 py-3.5 text-sm leading-relaxed text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 ${
               stage === 'analysis' ? 'font-mono text-[13px]' : 'font-sans'
             }`}
