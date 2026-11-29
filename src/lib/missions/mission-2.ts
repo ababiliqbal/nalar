@@ -150,6 +150,22 @@ export const mission2: MissionDefinition = {
             'assert cek_kelulusan(74, 100, True) == "Remedial", "Nilai 74 kurang dari 75 tetapi kehadiran 100 seharusnya menghasilkan Remedial"',
           expectedOutput: 'Remedial',
         },
+        {
+          id: 'm2-t9',
+          label: 'Batas tepat kehadiran 60% dengan surat izin resmi',
+          isEdgeCase: true,
+          harnessCode:
+            'assert cek_kelulusan(75, 60, True) == "Lulus Bersyarat", "Batas tepat nilai 75 dan kehadiran 60 dengan surat izin seharusnya menghasilkan Lulus Bersyarat (periksa operator >= 60)"',
+          expectedOutput: 'Lulus Bersyarat',
+        },
+        {
+          id: 'm2-t10',
+          label: 'Batas tepat kehadiran 80% pada cabang Remedial (nilai < 75)',
+          isEdgeCase: true,
+          harnessCode:
+            'assert cek_kelulusan(74, 80, False) == "Remedial", "Nilai 74 dengan kehadiran tepat 80 seharusnya menghasilkan Remedial (periksa operator >= 80)"',
+          expectedOutput: 'Remedial',
+        },
       ],
       staticHints: {
         EXPLORER:
